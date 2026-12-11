@@ -1,3 +1,4 @@
+pub mod child_session;
 pub mod commands;
 pub mod hdr;
 pub mod mouse_guard;
@@ -167,8 +168,7 @@ pub fn run() {
             }
 
             // 启动时异步清理 cache/old 目录（更新残留的旧文件），不阻塞应用启动
-            if let Ok(data_dir) = commands::get_data_dir() {
-                let old_dir = std::path::Path::new(&data_dir).join("cache").join("old");
+            if let Ok(data_dir) = commands::get_data_dir() {                let old_dir = std::path::Path::new(&data_dir).join("cache").join("old");
                 if old_dir.exists() {
                     std::thread::spawn(move || {
                         let (deleted, failed) = commands::cleanup_dir_contents(&old_dir);
@@ -193,6 +193,17 @@ pub fn run() {
             }
 
             app.manage(maa_state);
+
+            // 桌面分身：根实例起命名管道服务并开始状态刷新；分身实例连回根实例上报。
+            child_session::init(app.handle().clone());
+            if !child_session::is_root_instance() {
+                if let Some(shutdown) = child_session::child_shutdown_flag() {
+                    std::thread::Builder::new()
+                        .name("maapetit-child-session-client".into())
+                        .spawn(move || child_session::ipc::run_as_child(shutdown))
+                        .ok();
+                }
+            }
 
             // 创建主窗口前清理可重建的 WebView2 磁盘缓存（此时 WebView2 尚未锁定文件）
             if let Ok(data_dir) = commands::utils::get_app_data_dir() {
@@ -260,6 +271,26 @@ pub fn run() {
             commands::fishing_overlay::fishing_overlay_begin_drag,
             commands::fishing_overlay::fishing_overlay_finish_drag,
             commands::fishing_overlay::fishing_overlay_focus_game,
+            // 桌面分身命令
+            commands::child_session::child_session_open,
+            commands::child_session::child_session_hide,
+            commands::child_session::child_session_close_window,
+            commands::child_session::child_session_status,
+            commands::child_session::child_session_start,
+            commands::child_session::child_session_logoff,
+            commands::child_session::child_session_launch_instance,
+            commands::child_session::child_session_launch_executable,
+            commands::child_session::child_session_set_options,
+            commands::child_session::child_session_attach_view,
+            commands::child_session::child_session_set_view_rect,
+            commands::child_session::child_session_send_shortcut,
+            commands::child_session::child_session_credential_save,
+            commands::child_session::child_session_credential_clear,
+            commands::child_session::child_session_default_user,
+            commands::child_session::child_session_environment_check,
+            commands::child_session::child_session_environment_fix,
+            commands::child_session::child_session_environment_report,
+            commands::child_session::child_session_open_diagnostics,
             commands::user_routes::list_routes,
             commands::user_routes::save_user_route,
             commands::user_routes::delete_user_route,
@@ -393,6 +424,11 @@ pub fn run() {
             match event {
                 // 窗口关闭请求：检查是否最小化到托盘
                 tauri::WindowEvent::CloseRequested { api, .. } => {
+                    // 还有活动的桌面分身时先问用户；确认后由回调注销会话并退出。
+                    if commands::child_session::confirm_exit_if_avatar_running(window.app_handle()) {
+                        api.prevent_close();
+                        return;
+                    }
                     if tray::handle_close_requested(window.app_handle()) {
                         api.prevent_close();
                     }

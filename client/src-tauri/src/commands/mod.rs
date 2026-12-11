@@ -13,6 +13,7 @@
 //! - `download`: 下载相关命令
 //! - `system`: 系统相关命令
 //! - `tray`: 托盘相关命令
+//! - `child_session`: 桌面分身命令（子会话、RDP 画面、环境诊断）
 
 pub mod types;
 pub mod utils;
@@ -20,6 +21,7 @@ pub mod utils;
 pub mod account_state;
 pub mod aggregator;
 pub mod app_config;
+pub mod child_session;
 pub mod credential;
 pub(crate) mod credential_store;
 mod diagnostic_images;

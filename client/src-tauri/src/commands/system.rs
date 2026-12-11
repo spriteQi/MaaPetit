@@ -45,6 +45,9 @@ pub struct Cli {
     pub instance: Option<String>,
     #[arg(short = 'q', long = "quit-after-run")]
     pub quit_after_run: bool,
+    /// 桌面分身的子实例模式：只跑游戏与自动化，由根实例通过命名管道管理。
+    #[arg(long = "child-session")]
+    pub child_session: bool,
 }
 
 pub fn init_cli() -> &'static Cli {
@@ -103,9 +106,15 @@ MXU 命令行参数
   -q, --quit-after-run
       当本次启动实际触发自动执行后，在任务完成时自动退出
 
+  --child-session
+      以桌面分身的子实例模式启动：由根实例在子会话里拉起，
+      只跑游戏与自动化，并通过命名管道向根实例上报状态
+      通常不需要手动指定
+
 示例:
   {exe_name} --autostart --instance \"日常任务\"
   {exe_name} --autostart -i \"日常任务\" --quit-after-run
+  {exe_name} --child-session
 "
     )
 }
@@ -200,6 +209,10 @@ pub fn cleanup_before_exit(app_handle: &tauri::AppHandle) {
         state.cleanup_all_agent_children();
     }
     super::fishing_overlay::destroy_overlay(app_handle);
+    // 桌面分身：退出时断开 RDP 并请求注销子会话，但不等待注销完成（避免拖住退出）。
+    if let Some(service) = crate::child_session::service() {
+        service.logoff_on_exit();
+    }
     crate::web_server::shutdown_web_server();
     crate::mouse_guard::shutdown_server();
     super::telemetry::on_app_exit();
