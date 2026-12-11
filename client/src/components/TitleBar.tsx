@@ -7,6 +7,7 @@ import { getInterfaceLangKey } from '@/i18n';
 import { loadIconAsDataUrl } from '@/services/contentResolver';
 import { flushFileLogs, loggers } from '@/utils/logger';
 import { hasCustomTitleBar } from './TopBarUpdateIndicator';
+import { ChildSessionButton } from './ChildSessionButton';
 import { isTauri } from '@/utils/paths';
 
 // 平台类型
@@ -168,6 +169,7 @@ export function TitleBar() {
       {/* 右侧：窗口控制按钮（仅 Windows/Linux 显示；更新入口统一收口到状态栏） */}
       {isTauri() && (
         <div className="flex h-full items-center">
+          <ChildSessionButton />
           <button
             onClick={handleMinimize}
             className="w-12 h-full flex items-center justify-center text-text-secondary hover:bg-bg-hover transition-colors"

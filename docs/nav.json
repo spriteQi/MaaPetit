@@ -95,6 +95,15 @@
               }
             },
             {
+              "slug": "manual/features/child-session",
+              "file": "manual/features/child-session.md",
+              "title": { "zh-cn": "桌面分身", "en-us": "Desktop Avatar" },
+              "description": {
+                "zh-cn": "把游戏跑进第二个 Windows 会话：打开与连接、控制中心各项、游戏鼠标模式与诊断修复。",
+                "en-us": "Run the game in a second Windows session: connecting, control center options, game mouse mode, and diagnostics."
+              }
+            },
+            {
               "slug": "manual/features/workbenches",
               "file": "manual/features/workbenches.md",
               "title": { "zh-cn": "内置规划工作台", "en-us": "Planning Workbenches" },
@@ -196,6 +205,15 @@
           "description": {
             "zh-cn": "桌面端 Tauri/React/Rust、HDR CustomController、Python Agent、Web 服务与遥测边界。",
             "en-us": "Tauri/React/Rust client, HDR CustomController, Python Agent, web server, and telemetry boundaries."
+          }
+        },
+        {
+          "slug": "develop/child-session",
+          "file": "develop/child-session.md",
+          "title": { "zh-cn": "桌面分身（Child Session）", "en-us": "Desktop Avatar (Child Session)" },
+          "description": {
+            "zh-cn": "子会话与 RDP ActiveX 画面的实现、与 BGI 的模块对应关系、上游同步流程与修复安全边界。",
+            "en-us": "Child session and RDP ActiveX rendering, module mapping to BGI, upstream sync workflow, and repair safety rules."
           }
         },
         {
