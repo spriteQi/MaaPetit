@@ -15,6 +15,7 @@ import {
   Globe,
   Bot,
   Bell,
+  MonitorPlay,
 } from 'lucide-react';
 import clsx from 'clsx';
 import { useIsMobile } from '@/hooks/useIsMobile';
@@ -32,6 +33,7 @@ import {
   AppearanceSection,
   HotkeySection,
   GeneralSection,
+  ChildSessionSection,
   NotificationSection,
   UpdateSection,
   DebugSection,
@@ -288,6 +290,10 @@ export function SettingsPage({ onClose }: SettingsPageProps) {
       items.push({ id: 'task-settings', icon: LayoutGrid, labelKey: 'settings.taskSettings' });
     }
     items.push({ id: 'general', icon: Settings2, labelKey: 'settings.general' });
+    // 桌面分身依赖桌面端命令与 Windows 子会话，Web UI 下不显示分区与导航项
+    if (isTauri()) {
+      items.push({ id: 'child-session', icon: MonitorPlay, labelKey: 'childSession.title' });
+    }
     // 通知发送依赖桌面端命令，Web UI 下不显示分区与导航项
     if (isTauri()) {
       items.push({ id: 'notification', icon: Bell, labelKey: 'notification.title' });
@@ -514,6 +520,9 @@ export function SettingsPage({ onClose }: SettingsPageProps) {
 
             {/* 通用设置 */}
             <GeneralSection />
+
+            {/* 桌面分身 */}
+            <ChildSessionSection />
 
             {/* 外部通知设置 */}
             <NotificationSection />

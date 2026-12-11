@@ -2,6 +2,7 @@ export { AppearanceSection } from './AppearanceSection';
 export { SortableAccentTile } from './SortableAccentTile';
 export { HotkeySection } from './HotkeySection';
 export { GeneralSection } from './GeneralSection';
+export { ChildSessionSection } from './ChildSessionSection';
 export { NotificationSection } from './NotificationSection';
 export { AiAssistantSection } from './AiAssistantSection';
 export { UpdateSection } from './UpdateSection';

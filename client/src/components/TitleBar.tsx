@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Minus, Square, X, Copy, Box } from 'lucide-react';
+import { ChildSessionIndicator } from './ChildSessionIndicator';
 import { useAppStore } from '@/stores/appStore';
 import { useShallow } from 'zustand/react/shallow';
 import { getInterfaceLangKey } from '@/i18n';
@@ -152,6 +153,7 @@ export function TitleBar() {
       {/* 右侧：窗口控制按钮（仅 Windows/Linux 显示） */}
       {isTauri() && (
         <div className="flex h-full items-center">
+          <ChildSessionIndicator />
           <TopBarUpdateIndicator placement="titlebar" />
           <button
             onClick={handleMinimize}
