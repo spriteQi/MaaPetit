@@ -1,0 +1,113 @@
+name: Child Session Check
+
+# 桌面分身的验证脚手架：上游 ci.yml 只在 push/PR 到 main 时运行，特性分支拿不到
+# Rust 编译与打包结果，所以在临时分支 ci/child-session-check 上单独跑一次。
+# 不参与任何 PR，验证完可整分支删除。
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['ci/child-session-check']
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    name: Rust Check & Unit Tests (child_session)
+    runs-on: windows-2022
+    timeout-minutes: 45
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Exclude Rust build dirs from Windows Defender
+        shell: pwsh
+        run: |
+          try {
+            foreach ($p in @($env:GITHUB_WORKSPACE, (Join-Path $env:USERPROFILE '.cargo'))) {
+              if ($p) { Add-MpPreference -ExclusionPath $p -ErrorAction SilentlyContinue }
+            }
+          } catch {
+            Write-Warning "Skipping Windows Defender exclusion: $_"
+          }
+      - name: Show pinned toolchain
+        shell: pwsh
+        run: rustup show
+      - name: Restore Rust compilation cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: client/src-tauri
+          prefix-key: v1-rust-child-session
+          cache-on-failure: false
+      - name: cargo check (locked)
+        run: cargo check --manifest-path client/src-tauri/Cargo.toml --locked
+      - name: cargo test --lib (locked)
+        run: cargo test --manifest-path client/src-tauri/Cargo.toml --lib --locked
+
+  package:
+    name: Package Windows x64 (testable build)
+    runs-on: windows-2022
+    timeout-minutes: 90
+    env:
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Exclude build dirs from Windows Defender
+        shell: pwsh
+        run: |
+          try {
+            foreach ($p in @($env:GITHUB_WORKSPACE, (Join-Path $env:USERPROFILE '.cargo'))) {
+              if ($p) { Add-MpPreference -ExclusionPath $p -ErrorAction SilentlyContinue }
+            }
+          } catch {
+            Write-Warning "Skipping Windows Defender exclusion: $_"
+          }
+      - uses: astral-sh/setup-uv@v6
+      # build.ps1 会校验 Node 版本与 .node-version 一致，缺这一步会直接报
+      # 「Release builds require Node.js vX」。
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+      - name: Show pinned toolchain
+        shell: pwsh
+        run: rustup show
+      - name: Restore Rust compilation cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: client/src-tauri
+          prefix-key: v1-rust-package-child-session
+          cache-on-failure: false
+      # 与上游 build-windows.yml 的构建步骤等价，但不跑 prepare/publish：
+      # 不 bump 版本、不建 release，只产出一个可安装/便携的产物。
+      - name: Build and verify release packages
+        shell: pwsh
+        run: |
+          $compiler = uv run --no-project python -c "import sys; sys.path.insert(0, 'scripts'); import release; print(release.find_makensis() or '')"
+          if ($compiler) {
+            & $compiler /VERSION
+            if ($LASTEXITCODE -ne 0) { throw 'NSIS compiler verification failed' }
+          } else {
+            Write-Warning 'NSIS 3 makensis.exe is unavailable; Auto mode will skip the optional setup package.'
+          }
+          ./scripts/build.ps1 -Action Package -InstallerMode Auto
+      - name: Upload npm diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: MaaPetit-child-session-npm-logs
+          path: .build/npm-cache/_logs/*.log
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
+      - uses: actions/upload-artifact@v6
+        with:
+          name: MaaPetit-Windows-x64-child-session
+          path: artifacts/*
+          if-no-files-found: error
+          retention-days: 14
