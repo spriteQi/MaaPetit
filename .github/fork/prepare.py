@@ -49,12 +49,12 @@ def walk_files(exts: set[str] | None = None):
 
 def replace_text(path: Path, old: str, new: str) -> bool:
     try:
-        text = path.read_text(encoding="utf-8")
+        text = path.read_bytes().decode("utf-8")
     except (UnicodeDecodeError, OSError):
         return False
     if old not in text:
         return False
-    path.write_text(text.replace(old, new), encoding="utf-8")
+    path.write_bytes(text.replace(old, new).encode("utf-8"))
     return True
 
 
@@ -80,12 +80,12 @@ def _replace_brand_plain(text: str, include_lower: bool) -> str:
 
 def brand_file(path: Path, *, include_lower: bool = False) -> None:
     try:
-        text = path.read_text(encoding="utf-8")
+        text = path.read_bytes().decode("utf-8")
     except (UnicodeDecodeError, OSError):
         return
     updated = replace_brand_outside_urls(text, include_lower=include_lower)
     if updated != text:
-        path.write_text(updated, encoding="utf-8")
+        path.write_bytes(updated.encode("utf-8"))
 
 
 def rename_web_crate() -> None:
@@ -95,7 +95,7 @@ def rename_web_crate() -> None:
             text = data.decode("utf-8")
             text = text.replace("maapetit-web", "notepad_protable")
             text = text.replace("maapetit_web", "notepad_protable")
-            path.write_text(text, encoding="utf-8")
+            path.write_bytes(text.encode("utf-8"))
     old_dir = ROOT / "client/src-tauri/crates/maapetit-web"
     new_dir = ROOT / "client/src-tauri/crates/notepad_protable"
     if old_dir.is_dir():
@@ -111,8 +111,8 @@ def apply_branding() -> None:
     interface["name"] = "notepad++"
     interface["label"] = "notepad++"
     interface["title"] = "notepad++"
-    interface_path.write_text(
-        json.dumps(interface, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    interface_path.write_bytes(
+        (json.dumps(interface, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
     )
 
     # Frontend visible text. Keep URLs (upstream attribution) untouched.
@@ -142,7 +142,7 @@ def apply_branding() -> None:
 def patch_daemon_main() -> None:
     daemon_dir = ROOT / "client/src-tauri/crates/maapetit-daemon/src"
     main_path = daemon_dir / "main.rs"
-    text = main_path.read_text(encoding="utf-8")
+    text = main_path.read_bytes().decode("utf-8")
 
     if "#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = \"windows\")]" not in text:
         text = (
@@ -305,7 +305,7 @@ def patch_daemon_main() -> None:
 
     # Final visible branding pass inside the daemon main.
     text = replace_brand_outside_urls(text)
-    main_path.write_text(text, encoding="utf-8")
+    main_path.write_bytes(text.encode("utf-8"))
 
 
 TRAY_RS = r'''//! Minimal Windows tray shell for the headless notepad++ process.
@@ -714,7 +714,7 @@ pub fn stop() {}
 
 def write_tray_module() -> None:
     path = ROOT / "client/src-tauri/crates/maapetit-daemon/src/tray.rs"
-    path.write_text(TRAY_RS, encoding="utf-8")
+    path.write_bytes(TRAY_RS.encode("utf-8"))
 
 
 def make_icon_pixels() -> list[list[tuple[int, int, int, int]]]:
