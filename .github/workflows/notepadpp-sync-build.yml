@@ -1,0 +1,143 @@
+name: notepad++ upstream sync and Windows build
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+    inputs:
+      force_build:
+        description: 'Build even if upstream main has no new commits'
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: notepadpp-upstream-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      updated: ${{ steps.sync.outputs.updated }}
+      sha: ${{ steps.sync.outputs.sha }}
+    steps:
+      - name: Checkout notepadpp branch
+        uses: actions/checkout@v6
+        with:
+          ref: notepadpp
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Sync upstream main
+        id: sync
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/architect9331/MaaPetit.git
+          git fetch --no-tags upstream main
+          upstream_sha=$(git rev-parse FETCH_HEAD)
+          head_sha=$(git rev-parse HEAD)
+          echo "branch=$head_sha upstream=$upstream_sha"
+          updated=false
+          if ! git merge-base --is-ancestor "$upstream_sha" "$head_sha"; then
+            git merge --no-edit "$upstream_sha"
+            git push origin HEAD:refs/heads/notepadpp
+            updated=true
+            head_sha=$(git rev-parse HEAD)
+          fi
+          {
+            echo "updated=$updated"
+            echo "sha=$head_sha"
+          } >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: sync
+    if: ${{ needs.sync.outputs.updated == 'true' || github.event.inputs.force_build == 'true' }}
+    runs-on: windows-2022
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout synced notepadpp branch
+        uses: actions/checkout@v6
+        with:
+          ref: notepadpp
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Exclude build directories from Windows Defender
+        shell: pwsh
+        run: |
+          try {
+            $paths = @($env:GITHUB_WORKSPACE, (Join-Path $env:USERPROFILE '.cargo')) | Where-Object { $_ }
+            foreach ($p in $paths) { Add-MpPreference -ExclusionPath $p -ErrorAction SilentlyContinue }
+          } catch { Write-Warning "Skipping Defender exclusion: $_" }
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Restore runtime download cache
+        uses: actions/cache@v5
+        with:
+          path: .build/downloads
+          key: notepadpp-runtime-downloads-v1-${{ runner.os }}-${{ hashFiles('build/runtime.lock.json') }}
+
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: client/package.json
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+          cache-dependency-path: client/pnpm-lock.yaml
+
+      - name: Install pinned Rust toolchain
+        shell: pwsh
+        run: rustup show
+
+      - name: Restore Rust compilation cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: client/src-tauri
+          prefix-key: v1-notepadpp-rust
+          cache-on-failure: false
+
+      - name: Apply notepad++ build transforms
+        shell: pwsh
+        run: uv run --no-project python .github/fork/prepare.py
+
+      - name: Build embedded WebUI assets
+        shell: pwsh
+        run: |
+          pnpm --dir client install --frozen-lockfile
+          pnpm --dir client build
+
+      - name: Build headless Rust daemon
+        shell: pwsh
+        env:
+          CARGO_INCREMENTAL: '0'
+        run: cargo build --manifest-path client/src-tauri/Cargo.toml --release --locked -p maapetit-daemon
+
+      - name: Package notepad++ Windows zip
+        shell: pwsh
+        run: uv run --no-project python .github/fork/package.py
+
+      - name: Upload Windows package
+        uses: actions/upload-artifact@v6
+        with:
+          name: notepadpp-Windows-x64
+          path: |
+            artifacts/notepad++-*.zip
+            artifacts/notepad++-*SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
