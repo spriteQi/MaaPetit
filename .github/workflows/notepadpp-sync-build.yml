@@ -1,6 +1,8 @@
 name: notepad++ upstream sync and Windows build
 
 on:
+  push:
+    branches: [notepadpp]
   schedule:
     - cron: '17 * * * *'
   workflow_dispatch:
@@ -59,7 +61,7 @@ jobs:
 
   build:
     needs: sync
-    if: ${{ needs.sync.outputs.updated == 'true' || github.event.inputs.force_build == 'true' }}
+    if: ${{ needs.sync.outputs.updated == 'true' || github.event.inputs.force_build == 'true' || github.event_name == 'push' }}
     runs-on: windows-2022
     timeout-minutes: 90
     permissions:
