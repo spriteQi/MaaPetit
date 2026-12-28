@@ -1,3 +1,4 @@
+import { GameLanguageNotice } from '@/components/ui/GameLanguageNotice';
 import { SearchInput } from '@/components/ui/SearchInput';
 import { DisclosureChevron } from '@/components/ui/Disclosure';
 import {
@@ -577,7 +578,7 @@ export function OptionEditor({
   labelOverride,
 }: OptionEditorProps) {
   const minimumId = useId();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const {
     projectInterface,
     setTaskOptionValue,
@@ -1091,6 +1092,7 @@ export function OptionEditor({
     : optionKey === 'CoastalFishing_CastStrategy' ? 'coastal'
     : optionKey === 'InlandLakeFishing_CastStrategy' ? 'pond' : null;
   const SelectComponent = useComboBox ? OptionSelectComboBox : OptionSelectDropdown;
+  const annotateRoute = i18n.language !== 'zh-CN' && optionKey === 'TreeChopping_Route';
   // 选中项自带的说明（cases[].description）显示在下拉框下面；标了 caution 的是风险提醒，用红字
   const selectedCaseNote = selectedCase?.description
     ? isMxuOption
@@ -1149,7 +1151,9 @@ export function OptionEditor({
               : resolveI18nText(caseItem.label, langKey) || caseItem.name;
             return {
               value: caseItem.name,
-              label,
+              label: annotateRoute && caseItem.name === 'orchard_select'
+                ? `${label} · ${t('common.gameLanguageRequired')}`
+                : label,
               icon: caseItem.icon,
             };
           })}
@@ -1162,6 +1166,9 @@ export function OptionEditor({
           }}
         />
       </div>
+      {optionKey === 'TreeChopping_Route' && selectedCaseName === 'orchard_select' && (
+        <GameLanguageNotice evidence="required" />
+      )}
       {selectedCaseNote && (
         <p role="note" data-option-case-note={selectedCaseName} data-caution={selectedCase?.caution ? 'yes' : undefined}
           className={selectedCase?.caution

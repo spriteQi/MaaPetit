@@ -1,7 +1,7 @@
 import details from '@/data/handbook/cookingDetails.json';
 import cropData from '@/data/handbook/cropDetails.json';
 import {
-  CUISINE_RECIPES, PANTRY_OPTIONS, expandPantrySelection,
+  CUISINE_RECIPES, PANTRY_OPTIONS, expandPantrySelection, isZeroRareRecipe,
   type CookingApplianceId, type CuisineRecipe, type IngredientId,
 } from './cuisineRecipes';
 import { creatureById } from './handbookCreatures';
@@ -75,4 +75,59 @@ export function relatedRecipes(recipe: CuisineRecipe) {
     .sort((a, b) => b.common - a.common || b.sharedSlots - a.sharedSlots)
     .slice(0, 12)
     .map(({ candidate }) => candidate);
+}
+
+export const MIRACLE_FEAST_TOP_COUNT = 6;
+
+const miracleFeastByTag = new Map<string, CuisineRecipe>(
+  CUISINE_RECIPES.filter((recipe) => recipe.category === 'miracle' && recipe.tags.length > 0)
+    .map((recipe) => [recipe.tags[0], recipe]),
+);
+
+const miracleSourceCategoryRank: Partial<Record<CuisineRecipe['category'], number>> = {
+  simple: 0,
+  signature: 1,
+  banquet: 2,
+  free: 3,
+  secret: 4,
+};
+
+function compareMiracleSource(a: CuisineRecipe, b: CuisineRecipe): number {
+  const zeroRareDiff = Number(!isZeroRareRecipe(a)) - Number(!isZeroRareRecipe(b));
+  if (zeroRareDiff !== 0) return zeroRareDiff;
+  const catDiff = (miracleSourceCategoryRank[a.category] ?? 9) - (miracleSourceCategoryRank[b.category] ?? 9);
+  if (catDiff !== 0) return catDiff;
+  const countDiff = a.ingredients.length - b.ingredients.length;
+  if (countDiff !== 0) return countDiff;
+  const levelDiff = (cookingDetails[a.name]?.level ?? 99) - (cookingDetails[b.name]?.level ?? 99);
+  if (levelDiff !== 0) return levelDiff;
+  const specificA = a.ingredients.filter((slot) => !slot.isCategory).length;
+  const specificB = b.ingredients.filter((slot) => !slot.isCategory).length;
+  if (specificA !== specificB) return specificA - specificB;
+  return (b.stamina ?? 0) - (a.stamina ?? 0);
+}
+
+/** 可概率触发指定奇迹盛宴的常规菜谱（按低门槛、无稀有食材优先排序） */
+export function miracleFeastSourceRecipes(recipe: CuisineRecipe): CuisineRecipe[] {
+  if (recipe.category !== 'miracle') return [];
+  const styleTag = recipe.tags[0];
+  if (!styleTag) return [];
+  return CUISINE_RECIPES
+    .filter(
+      (candidate) =>
+        candidate.category !== 'miracle' &&
+        candidate.category !== 'mysterious' &&
+        candidate.tags.includes(styleTag),
+    )
+    .sort(compareMiracleSource);
+}
+
+/** 常规菜谱在烹饪 Lv.4+ 时对应可概率触发的奇迹盛宴 */
+export function miracleFeastForRecipe(recipe: CuisineRecipe): CuisineRecipe | null {
+  if (recipe.category === 'miracle' || recipe.category === 'mysterious') return null;
+  for (const tag of recipe.tags) {
+    const feast = miracleFeastByTag.get(tag);
+    if (feast) return feast;
+  }
+  return null;
 }

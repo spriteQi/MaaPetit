@@ -10,7 +10,7 @@ import { CookingHandbookDetail } from './handbook/CookingHandbookDetail';
 import { NeighborGiftFilterRow } from './CookingNeighborFilter';
 import { matchesNeighborGift } from '@/utils/cookingNeighborGifts';
 import { EMPTY_NEIGHBOR_GIFT_FILTER, type NeighborGiftFilter } from '@/utils/neighborGifts';
-import { HandbookBack, HandbookFilterRow, HandbookLayoutToggle, HandbookProgressPill, WorkbenchNavigationBack, handbookSelected, type HandbookLayout } from './handbook/HandbookUI';
+import { HandbookBack, HandbookFilterRow, HandbookLayoutToggle, HandbookProgressPill, WorkbenchBackPill, WorkbenchNavigationBack, handbookSelected, type HandbookLayout } from './handbook/HandbookUI';
 import { CookingCatalogGridCard, CookingCatalogList } from './CookingCatalogCards';
 import { cookingMaterialName } from '@/utils/cookingMaterialName';
 import { cookingItems, cuisineById, recipeUsesItem } from '@/utils/handbookCooking';
@@ -133,10 +133,23 @@ export function CookingWorkbenchModal({
   const body = useTabEntry(isPage ? tab : undefined);
 
   const dialog = useRef<HTMLDivElement>(null);
-  const [detailId, setDetailId] = useState(initialRecipeId ?? null);
+  const [detailStack, setDetailStack] = useState<string[]>(() => (initialRecipeId ? [initialRecipeId] : []));
   const [itemId, setItemId] = useState<string | null>(null);
   const [layout, setLayout] = useState<HandbookLayout>('grid');
+  const detailId = detailStack[detailStack.length - 1] ?? null;
+  const previousDetailId = detailStack.length > 1 ? detailStack[detailStack.length - 2] : null;
   const detailRecipe = detailId ? cuisineById.get(detailId) : undefined;
+  const previousDetailRecipe = previousDetailId ? cuisineById.get(previousDetailId) : undefined;
+
+  const openDetail = (id: string) => setDetailStack([id]);
+  const pushDetail = (id: string) =>
+    setDetailStack((prev) => {
+      if (prev[prev.length - 1] === id) return prev;
+      if (prev.length >= 2 && prev[prev.length - 2] === id) return prev.slice(0, -1);
+      return [...prev, id];
+    });
+  const popDetail = () => setDetailStack((prev) => prev.slice(0, -1));
+  const closeDetail = () => setDetailStack([]);
 
   // Tab 1: 食谱与 Buff 速查状态
   const [query, setQuery] = useState('');
@@ -208,14 +221,14 @@ export function CookingWorkbenchModal({
       if (initializedModalRef.current) return;
       initializedModalRef.current = true;
     }
-    setDetailId(initialRecipeId ?? null);
+    setDetailStack(initialRecipeId ? [initialRecipeId] : []);
     if (initialRecipeId) setTab('recipes');
   }, [open, isPage, jumpSeq, initialRecipeId]);
 
   useModalFocusTrap({
     active: open && !isPage,
     containerRef: dialog,
-    onEscape: detailRecipe ? () => setDetailId(null) : navigationBack ?? onClose,
+    onEscape: detailRecipe ? closeDetail : navigationBack ?? onClose,
   });
 
   const categoryCounts = useMemo(() => {
@@ -322,7 +335,7 @@ export function CookingWorkbenchModal({
 
 
   const toggleCollection = () => {
-    setDetailId(null);
+    closeDetail();
     setTab('recipes');
     setShowCollection((value) => !value);
   };
@@ -462,7 +475,7 @@ export function CookingWorkbenchModal({
               }))}
               layoutKey={cookingTabs.map((item) => `${item.label}${'badge' in item ? item.badge ?? '' : ''}`).join('|')}
               onSelect={(id) => {
-                setDetailId(null);
+                closeDetail();
                 setTab(id);
               }}
             />
@@ -496,7 +509,7 @@ export function CookingWorkbenchModal({
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() => { setDetailId(null); setTab(item.id); }}
+                    onClick={() => { closeDetail(); setTab(item.id); }}
                     className={clsx(
                       'inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-all',
                       active
@@ -537,16 +550,26 @@ export function CookingWorkbenchModal({
       {/* 主体滚动区 */}
       <div ref={body} className={clsx(isPage ? 'grow shrink-0' : 'flex-1 min-h-0 overflow-y-auto', 'flex flex-col px-3 py-3 md:px-6 md:py-5 space-y-4 md:space-y-5')}>
         {!isPage && detailRecipe ? <div key={detailRecipe.id}>
-          <HandbookBack onBack={() => setDetailId(null)} />
+          <div className="flex flex-wrap items-center gap-2">
+            <HandbookBack onBack={closeDetail} />
+            {previousDetailRecipe && (
+              <div className="mb-4">
+                <WorkbenchBackPill
+                  label={getRecipeName(previousDetailRecipe)}
+                  onClick={popDetail}
+                />
+              </div>
+            )}
+          </div>
           <CookingHandbookDetail recipe={detailRecipe} owned={owned} buff={<BuffBadge recipe={detailRecipe} />}
-            onToggleOwned={() => toggleOwned(detailRecipe.id)} onRecipe={setDetailId} onNeighbor={onJumpToNeighbor}
+            onToggleOwned={() => toggleOwned(detailRecipe.id)} onRecipe={pushDetail} onNeighbor={onJumpToNeighbor}
             statusSlot={<RecipeStatusControl recipeId={detailRecipe.id} info={statusById.get(detailRecipe.id)!} cookable={cookableById.get(detailRecipe.id) ?? null} uncooked={uncookedById.get(detailRecipe.id) ?? null} />}
             actionSlot={planButton(detailRecipe)}
             onIngredient={(id) => {
               resetCatalogFilters();
               setItemId(id);
               setTab('recipes');
-              setDetailId(null);
+              closeDetail();
             }} />
         </div> : <>
 
@@ -873,7 +896,7 @@ export function CookingWorkbenchModal({
                         <CookingCatalogGridCard
                           key={recipe.id}
                           recipe={recipe}
-                          onOpen={() => setDetailId(recipe.id)}
+                          onOpen={() => openDetail(recipe.id)}
                           locked={isLocked(recipe.id)}
                           statusSlot={
                             <RecipeStatusControl
@@ -892,7 +915,7 @@ export function CookingWorkbenchModal({
                 ) : (
                   <CookingCatalogList
                     recipes={filteredRecipes}
-                    onOpen={(recipeId) => setDetailId(recipeId)}
+                    onOpen={openDetail}
                     isLocked={isLocked}
                     renderStatus={(recipeId) => (
                       <>
@@ -944,8 +967,16 @@ export function CookingWorkbenchModal({
       {isPage && detailRecipe && (
         <DialogFrame
           open
-          onClose={() => setDetailId(null)}
+          onClose={closeDetail}
           title={getRecipeName(detailRecipe)}
+          headerMeta={
+            previousDetailRecipe ? (
+              <WorkbenchBackPill
+                label={getRecipeName(previousDetailRecipe)}
+                onClick={popDetail}
+              />
+            ) : undefined
+          }
           width={780}
           closeLabel={t('common.close')}
         >
@@ -964,13 +995,13 @@ export function CookingWorkbenchModal({
               />
             }
             actionSlot={planButton(detailRecipe)}
-            onRecipe={setDetailId}
+            onRecipe={pushDetail}
             onNeighbor={onJumpToNeighbor}
             onIngredient={(id) => {
               resetCatalogFilters();
               setItemId(id);
               setTab('recipes');
-              setDetailId(null);
+              closeDetail();
             }}
           />
         </DialogFrame>

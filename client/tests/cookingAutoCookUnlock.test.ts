@@ -137,8 +137,23 @@ describe('auto-explore tab', () => {
     ]);
     // The auto-cook tab takes it too: the agent cooks it in free cooking, one portion a cook.
     expect(sanitizePlan({ entries: [{ recipe: assorted.id, portions: 0 }] }).entries.map(({ recipe }) => recipe)).toEqual([assorted.id]);
-    expect([recipeRounds(assorted, 7), recipeRounds(assorted, 0), recipeRounds(assorted, -1), recipeRounds(CUISINE_RECIPES.find((r) => r.category === 'simple')!, 7)])
-      .toEqual([7, 0, null, 2]);
+    const exact = (rounds: number) => ({ rounds, bound: 'exact' });
+    expect([recipeRounds(assorted, 7), recipeRounds(assorted, 0), recipeRounds(assorted, -1), recipeRounds(CUISINE_RECIPES.find((r) => r.category === 'simple')!, 7, 2)])
+      .toEqual([exact(7), exact(0), null, exact(2)]);
+  });
+
+  it('counts one portion a round until the dish can be cooked in batches', () => {
+    const dish = CUISINE_RECIPES.find((recipe) => recipe.category === 'simple')!;
+    const rounds = (proficiency: RecipeStatusInfo['proficiency'], ...portions: number[]) =>
+      portions.map((count) => recipeRounds(dish, count, proficiency)).map((count) => count && `${count.bound} ${count.rounds}`);
+    // 入门: up to 5 portions one by one, then 5 a round. How far it already is, or how many portions
+    // will not count, is not known: past 5 the number is only an estimate.
+    expect(rounds(1, 0, 1, 2, 5, 6, 10, 12, -1)).toEqual(['exact 0', 'exact 1', 'most 2', 'most 5', 'about 6', 'about 6', 'about 7', null]);
+    expect(rounds(0, 5)).toEqual(['most 5']);
+    // The same when the record does not say: one round would be too few for a dish that cannot be batched yet.
+    expect(rounds(null, 1, 5, 12)).toEqual(['exact 1', 'most 5', 'about 7']);
+    for (const proficiency of [2, 4] as const) expect(rounds(proficiency, 5, 12)).toEqual(['exact 1', 'exact 3']);
+    expect(recipeRounds(CUISINE_RECIPES.find((recipe) => recipe.category === 'free')!, 12, 1)).toEqual({ rounds: 12, bound: 'exact' });
   });
 
   it('offers only dishes not learned yet that fit in free cooking', () => {

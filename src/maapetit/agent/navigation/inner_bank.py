@@ -11,7 +11,7 @@ import numpy as np
 
 from maapetit.agent import video_annotations
 from maapetit.agent.coastal_vision import match_fish_shadow, select_fish_shadows
-from maapetit.agent.img_types import Frame, U8Array
+from maapetit.agent.img_types import Frame, MaskBool, U8Array
 from maapetit.agent.navigation.line_contour import LineContour2DPlan
 
 if TYPE_CHECKING:
@@ -106,11 +106,11 @@ class _Divider:
         rows[:, :self.edge(_FEET) + 1] = 1
 
 
-def _divider(labels: Frame, stats: Frame) -> _Divider | None:
+def _divider(labels: Frame, stats: Frame, keep: MaskBool) -> _Divider | None:
     """Find two pools with overlapping columns and a narrow strip between their near lips."""
     pools = [
-        i for i, (x, _, width, height, area) in enumerate(stats)
-        if i and x <= 205 and x + width >= 86 and width >= 24 and height >= 8 and area >= 180
+        i for i, (x, _, width, height, _) in enumerate(stats)
+        if keep[i] and x <= 205 and x + width >= 86 and width >= 24 and height >= 8
     ]
     for i in pools:
         if stats[i, 1] > 90 or stats[i, 4] < 900:
@@ -185,6 +185,16 @@ def _inner_envelope(mask: U8Array) -> None:
     mask[spurs[labels]] = 1
 
 
+def initial_bank_inward(water: Frame) -> int:
+    """Infer winding only when the near water clearly favors one side."""
+    small = water if water.shape == (180, 320) else cv2.resize(water, (320, 180), interpolation=cv2.INTER_NEAREST)
+    left = np.count_nonzero(small[71:150, 67:156])
+    right = np.count_nonzero(small[71:150, 164:253])
+    if max(left, right) < 400 or abs(left - right) < .15 * max(left, right):
+        return 0
+    return 1 if left > right else -1
+
+
 @dataclass(frozen=True)
 class BankGeometry:
     """A directed bank in quarter-resolution coordinates, with water on the left."""
@@ -195,30 +205,30 @@ class BankGeometry:
     steering: U8Array
 
     @classmethod
-    def build(cls, water: Frame, side: str) -> BankGeometry | None:
+    def build(cls, water: Frame, side: str, *, focus_side: bool = False) -> BankGeometry | None:
         ground = pond_walking_mask(water, side)
         small = cv2.resize(ground, (320, 180), interpolation=cv2.INTER_NEAREST)
         small = (small != 0).astype(np.uint8)
         small[:14] = 0
         small[:26, :48] = small[:26, 188:] = 0
         small[149:, :60] = small[134:, 276:] = 0
-        if not side:
-            left = np.count_nonzero(small[71:150, 67:156])
-            right = np.count_nonzero(small[71:150, 164:253])
-            if max(left, right) < 400 or abs(left - right) < .15 * max(left, right):
-                return None
-            side = "left" if left > right else "right"
-        inward = 1 if side == "left" else -1
+        inward = (1 if side == "left" else -1) if side else initial_bank_inward(small)
+        if not inward:
+            return None
         if inward < 0:
             small = small[:, ::-1].copy()
         _, labels, stats, _ = cv2.connectedComponentsWithStats(small)
         keep = stats[:, cv2.CC_STAT_AREA] >= 180
         keep[0] = False
+        if focus_side:
+            # During oscillation recovery only, ignore detached pools entirely
+            # on the island side. Keep the original water for crossing checks.
+            keep &= stats[:, cv2.CC_STAT_LEFT] < _X
         steering = keep[labels].astype(np.uint8)
         if np.count_nonzero(steering) < 950:
             return None
         _inner_envelope(steering)
-        divider = _divider(labels, stats)
+        divider = _divider(labels, stats, keep)
         if divider is not None and (divider.bottom >= 96 or divider.bottom - divider.top > 64):
             divider.bridge(steering)
         return cls(inward, ground, small, steering)
@@ -399,11 +409,11 @@ class InnerBankRoute:
         self.last_reverse = now
         return min(0.74, max(0.32, (fish.cy - 440) / 305 + 0.06))
 
-    def plan(self, water: Frame | None) -> LineContour2DPlan:
+    def plan(self, water: Frame | None, *, focus_side: bool = False) -> LineContour2DPlan:
         self.rejoin_dx = 0
         if water is None or water.ndim != 2 or not water.size:
             return _LOST
-        bank = BankGeometry.build(water, self.side)
+        bank = BankGeometry.build(water, self.side, focus_side=focus_side)
         if bank is None:
             return _LOST
         if bank.steering[_FEET, _X] and not bank.water[_FEET, _X]:

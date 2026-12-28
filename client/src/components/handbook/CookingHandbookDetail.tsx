@@ -1,5 +1,7 @@
 import { cookingMaterialName } from '@/utils/cookingMaterialName';
 import { DisclosureChevron } from '@/components/ui/Disclosure';
+import clsx from 'clsx';
+import { ChevronRight } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { uiLanguage } from '@/i18n';
@@ -10,13 +12,22 @@ import {
   getRecipeDetailNote,
   getRecipeName,
   getRecipeNote,
+  getRecipeTagLabel,
   getSlotLabel,
   type CuisineRecipe,
 } from '@/utils/cuisineRecipes';
 import { handbookName, handbookRecipeDescription } from '@/utils/handbook';
-import { cookingDetails, cookingItems, relatedRecipes } from '@/utils/handbookCooking';
+import {
+  MIRACLE_FEAST_TOP_COUNT,
+  cookingDetails,
+  cookingItems,
+  miracleFeastForRecipe,
+  miracleFeastSourceRecipes,
+  relatedRecipes,
+} from '@/utils/handbookCooking';
 import { neighborById, neighbors } from '@/utils/handbookNeighbors';
 import { CookingSale } from './CookingSale';
+import { HandbookItemIcon } from './HandbookItemIcon';
 import { HandbookHero, HandbookLink, HandbookSection, handbookControl } from './HandbookUI';
 
 interface Props {
@@ -47,8 +58,16 @@ export function CookingHandbookDetail({
   const { t, i18n } = useTranslation();
   const language = uiLanguage(i18n.resolvedLanguage ?? i18n.language);
   const [expanded, setExpanded] = useState<number[]>([]);
+  const [expandedMiracleId, setExpandedMiracleId] = useState<string | null>(null);
   const detail = cookingDetails[recipe.name];
   const similar = useMemo(() => relatedRecipes(recipe), [recipe]);
+  const miracleSources = useMemo(() => miracleFeastSourceRecipes(recipe), [recipe]);
+  const miracleTarget = useMemo(() => miracleFeastForRecipe(recipe), [recipe]);
+  const showAllMiracleSources = expandedMiracleId === recipe.id;
+  const visibleMiracleSources = showAllMiracleSources
+    ? miracleSources
+    : miracleSources.slice(0, MIRACLE_FEAST_TOP_COUNT);
+  const miracleStyleTag = recipe.category === 'miracle' ? recipe.tags[0] : undefined;
   const learned = owned.has(recipe.id);
   const category = getCategoryLabel(recipe.category);
   const quality = getQualityLabel(recipe.quality);
@@ -169,6 +188,86 @@ export function CookingHandbookDetail({
         })}
       </HandbookSection>
 
+      {miracleSources.length > 0 && (
+        <HandbookSection id="miracle-feast-sources" title={t('handbook.miracleFeastSources')}>
+          {miracleStyleTag && (
+            <p className="text-xs text-text-secondary">
+              {t('handbook.miracleFeastSourcesHint', {
+                tag: getRecipeTagLabel(miracleStyleTag),
+                count: miracleSources.length,
+              })}
+            </p>
+          )}
+          <ul className="space-y-2" data-miracle-sources-list="">
+            {visibleMiracleSources.map((item) => {
+              const sourceDetail = cookingDetails[item.name];
+              const sourceMeta = [
+                getCategoryLabel(item.category),
+                getApplianceLabel(item.appliance),
+                sourceDetail?.level ? `Lv.${sourceDetail.level}` : null,
+              ]
+                .filter(Boolean)
+                .join(' · ');
+              return (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    onClick={() => onRecipe(item.id)}
+                    data-miracle-source={item.id}
+                    className="flex w-full items-center gap-3 rounded-md border border-border bg-bg-elevated px-3 py-2 text-left transition-colors hover:border-border-strong hover:bg-bg-hover"
+                  >
+                    <HandbookItemIcon name={item.name} size={36} rounded />
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                        <span className="break-words text-sm font-semibold text-text-primary">
+                          {getRecipeName(item)}
+                          {owned.has(item.id) ? ' ✓' : ''}
+                        </span>
+                        <span className="text-xs text-text-secondary">{sourceMeta}</span>
+                      </div>
+                      {item.ingredients.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1">
+                          {item.ingredients.map((slot, idx) => (
+                            <span
+                              key={`${item.id}-slot-${idx}`}
+                              className={clsx(
+                                'mp-cook-ing-chip',
+                                slot.quality === 'gold' && 'is-gold',
+                                slot.quality === 'purple' && 'is-purple',
+                              )}
+                            >
+                              {getSlotLabel(slot)}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    <ChevronRight className="h-4 w-4 shrink-0 text-text-secondary" aria-hidden="true" />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          {miracleSources.length > MIRACLE_FEAST_TOP_COUNT && (
+            <button
+              type="button"
+              className={clsx(handbookControl, 'inline-flex items-center gap-1.5')}
+              aria-expanded={showAllMiracleSources}
+              data-miracle-sources-toggle=""
+              onClick={() => setExpandedMiracleId(showAllMiracleSources ? null : recipe.id)}
+            >
+              <DisclosureChevron expanded={showAllMiracleSources} />
+              {t(
+                showAllMiracleSources
+                  ? 'handbook.collapseMiracleSources'
+                  : 'handbook.expandMiracleSources',
+                { count: showAllMiracleSources ? MIRACLE_FEAST_TOP_COUNT : miracleSources.length },
+              )}
+            </button>
+          )}
+        </HandbookSection>
+      )}
+
       <HandbookSection title={t('handbook.recipeProgress')}>
         <p className="text-sm">{unlock}</p>
         {detail?.learnXp != null && (
@@ -176,6 +275,18 @@ export function CookingHandbookDetail({
         )}
         {detail?.cookXp != null && (
           <p className="text-sm">{t('handbook.cookXp', { value: detail.cookXp })}</p>
+        )}
+        {miracleTarget && (
+          <div className="space-y-1.5 border-t border-border pt-3" data-miracle-feast-trigger="">
+            <p className="text-xs font-semibold text-text-secondary">
+              {t('handbook.miracleFeastTrigger')}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <HandbookLink icon={miracleTarget.name} onClick={() => onRecipe(miracleTarget.id)}>
+                {getRecipeName(miracleTarget)} {owned.has(miracleTarget.id) && '✓'}
+              </HandbookLink>
+            </div>
+          </div>
         )}
       </HandbookSection>
 

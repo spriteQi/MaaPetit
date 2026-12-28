@@ -239,10 +239,6 @@ impl NotificationRevisions {
             .map_or(0, |index| self.switches[index])
     }
 
-    pub(crate) fn bot_authorization(&self) -> u64 {
-        self.query.max(self.control).max(self.primary_qq)
-    }
-
     pub(crate) fn query(&self) -> u64 {
         self.query
     }
@@ -503,59 +499,89 @@ mod tests {
     }
 
     #[test]
-    fn bot_authorization_advances_on_switch_off_and_on_without_intermediate_reads() {
+    fn query_advances_on_switch_off_and_on_without_intermediate_reads() {
         let previous = config(json!({"botCommands":true}), vec![]);
         let disabled = config(json!({"botCommands":false}), vec![]);
         let enabled = config(json!({"botCommands":true}), vec![]);
         let state = NotificationRevisions::default();
         let after_off = state.advance(&previous, &disabled, "project", 5);
-        assert_eq!(after_off.bot_authorization(), 5);
+        assert_eq!(after_off.query(), 5);
+        assert_eq!(after_off.control(), 0);
+        assert_eq!(after_off.primary_qq(), 0);
 
         let after_on = after_off.advance(&disabled, &enabled, "project", 6);
-        assert_eq!(after_on.bot_authorization(), 6);
+        assert_eq!(after_on.query(), 6);
+        assert_eq!(after_on.control(), 0);
+        assert_eq!(after_on.primary_qq(), 0);
 
-        // An unrelated save keeps the authorization revision.
+        // An unrelated save keeps the query revision.
         let same = config(json!({"botCommands":true,"enable":true}), vec![]);
-        assert_eq!(after_on.advance(&enabled, &same, "project", 7).bot_authorization(), 6);
+        let after_same = after_on.advance(&enabled, &same, "project", 7);
+        assert_eq!(after_same.query(), 6);
+        assert_eq!(after_same.control(), 0);
+        assert_eq!(after_same.primary_qq(), 0);
     }
 
     #[test]
-    fn bot_authorization_tracks_qq_channel_order_and_binding() {
+    fn primary_qq_tracks_qq_channel_order_and_binding() {
         let a = json!({"type":"qqBot","enabled":true,"appId":"a","appSecret":"secret","userOpenid":"ua"});
         let b = json!({"type":"qqBot","enabled":true,"appId":"b","appSecret":"secret","userOpenid":"ub"});
         let first = config(json!({"botCommands":true}), vec![a.clone(), b.clone()]);
         let reordered = config(json!({"botCommands":true}), vec![b, a]);
         let after_reorder =
             NotificationRevisions::initial(&first).advance(&first, &reordered, "project", 8);
-        assert_eq!(after_reorder.bot_authorization(), 8);
+        assert_eq!(after_reorder.primary_qq(), 8);
+        assert_eq!(after_reorder.query(), 0);
+        assert_eq!(after_reorder.control(), 0);
         let back = after_reorder.advance(&reordered, &first, "project", 9);
-        assert_eq!(back.bot_authorization(), 9);
-        assert_eq!(back.advance(&first, &first, "project", 10).bot_authorization(), 9);
+        assert_eq!(back.primary_qq(), 9);
+        assert_eq!(back.query(), 0);
+        assert_eq!(back.control(), 0);
+        let after_same = back.advance(&first, &first, "project", 10);
+        assert_eq!(after_same.primary_qq(), 9);
+        assert_eq!(after_same.query(), 0);
+        assert_eq!(after_same.control(), 0);
     }
 
     #[test]
-    fn bot_authorization_uses_the_legacy_switch_when_needed() {
+    fn query_uses_the_legacy_switch_when_needed() {
         let new_off = config(json!({"botCommands":false}), vec![]);
         let legacy_off = config(json!({"qqCommands":false}), vec![]);
         let enabled = config(json!({"qqCommands":true}), vec![]);
         let empty = config(json!({}), vec![]);
-        let after_legacy = NotificationRevisions::default().advance(&enabled, &legacy_off, "project", 4);
-        assert_eq!(after_legacy.bot_authorization(), 4);
-        assert_eq!(after_legacy.advance(&legacy_off, &new_off, "project", 5).bot_authorization(), 4);
+        let after_legacy =
+            NotificationRevisions::default().advance(&enabled, &legacy_off, "project", 4);
+        assert_eq!(after_legacy.query(), 4);
+        assert_eq!(after_legacy.control(), 0);
+        assert_eq!(after_legacy.primary_qq(), 0);
+        let after_new_off = after_legacy.advance(&legacy_off, &new_off, "project", 5);
+        assert_eq!(after_new_off.query(), 4);
+        assert_eq!(after_new_off.control(), 0);
+        assert_eq!(after_new_off.primary_qq(), 0);
         // Missing switch defaults to disabled, matching explicit false.
-        assert_eq!(after_legacy.advance(&new_off, &empty, "project", 6).bot_authorization(), 4);
+        let after_empty = after_legacy.advance(&new_off, &empty, "project", 6);
+        assert_eq!(after_empty.query(), 4);
+        assert_eq!(after_empty.control(), 0);
+        assert_eq!(after_empty.primary_qq(), 0);
     }
 
     #[test]
-    fn bot_authorization_tracks_separate_control_switch() {
+    fn control_tracks_separate_control_switch() {
         let query_only = config(json!({"botCommands":true,"botControl":false}), vec![]);
         let with_control = config(json!({"botCommands":true,"botControl":true}), vec![]);
-        let after_on = NotificationRevisions::default().advance(&query_only, &with_control, "project", 11);
-        assert_eq!(after_on.bot_authorization(), 11);
+        let after_on =
+            NotificationRevisions::default().advance(&query_only, &with_control, "project", 11);
+        assert_eq!(after_on.control(), 11);
+        assert_eq!(after_on.query(), 0);
+        assert_eq!(after_on.primary_qq(), 0);
         let after_off = after_on.advance(&with_control, &query_only, "project", 12);
-        assert_eq!(after_off.bot_authorization(), 12);
+        assert_eq!(after_off.control(), 12);
+        assert_eq!(after_off.query(), 0);
+        assert_eq!(after_off.primary_qq(), 0);
         let after_re_on = after_off.advance(&query_only, &with_control, "project", 13);
-        assert_eq!(after_re_on.bot_authorization(), 13);
+        assert_eq!(after_re_on.control(), 13);
+        assert_eq!(after_re_on.query(), 0);
+        assert_eq!(after_re_on.primary_qq(), 0);
     }
 
     #[test]
@@ -570,7 +596,9 @@ mod tests {
         let changed = settings(qq("a", "replaced"), qq("b", "new"));
         let swapped = settings(qq("b", "new"), qq("a", "first"));
         let after = NotificationRevisions::initial(&before).advance(&before, &edited, "", 1);
-        assert_eq!(after.bot_authorization(), 0);
+        assert_eq!(after.primary_qq(), 0);
+        assert_eq!(after.query(), 0);
+        assert_eq!(after.control(), 0);
         assert_eq!(after.channels.revision("id:b"), Some(1));
         let rotated = after
             .advance(&edited, &changed, "", 2)

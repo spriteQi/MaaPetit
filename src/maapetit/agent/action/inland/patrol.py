@@ -133,6 +133,12 @@ from .state import _ShoreApproachResult
 from .shore import _shore_move_dir_unit, PlanLineFn, RouteEndMode
 
 
+_BANK_REPITCH_TURNS = 6
+_BANK_RESUME_STEPS = 3
+_BANK_LOCK_REVERSALS = 5
+_BANK_LARGE_TURN_DX = 90
+
+
 def _safe_is_sprinting(frame: Frame, *, horizontal_scale: float = 1.0) -> bool:
     if frame.ndim != 3 or frame.size == 0:
         return False
@@ -332,6 +338,7 @@ class _ContinuousLinePatrol:
         self._bank_rejoin: bool = False
         self._bank_stalls: int = 0
         self._bank_prev: Frame | None = None
+        self._reset_bank_turns()
         self._corner_slopes: list[float] = []
         self._corner_skip: bool = False
         self.at_corner: bool = False
@@ -836,6 +843,8 @@ class _ContinuousLinePatrol:
     def restore_pitch_quick(self, runtime: Runtime, adapter: ForegroundInput) -> None:
         from .. import inland_lake_fishing as action
 
+        if self.inner_bank is not None:
+            self._reset_bank_turns()
         with timed("pitch"):
             action.pitch_to_top_down(
                 runtime,
@@ -1149,6 +1158,8 @@ class _ContinuousLinePatrol:
                     if self.inner_bank is not None and self.inner_bank.inward > 0:
                         peek_dx = -peek_dx
                     self._missing_search_step += 1
+                if self.inner_bank is not None:
+                    return self._turn_inner_bank(runtime, adapter, peek_dx)
                 self._cam(runtime.controller, peek_dx, 0)
                 runtime.sleep(0.07)
                 return ("pivoted", 0.0)
@@ -1475,10 +1486,57 @@ class _ContinuousLinePatrol:
         approx_px = 52.0 if self.currently_sprinting else 30.0
         return ("moved", approx_px)
 
+    @property
+    def bank_side_locked(self) -> bool:
+        return self._bank_reversals >= _BANK_LOCK_REVERSALS
+
+    def _reset_bank_turns(self) -> None:
+        self._bank_turns = self._bank_walk_streak = 0
+        self._bank_last_dx = self._bank_reversals = 0
+
+    def _turn_inner_bank(
+        self, runtime: Runtime, adapter: ForegroundInput, dx: int,
+    ) -> tuple[Literal["pivoted", "line_lost"], float]:
+        """Count searches and standing turns together: a spurious bank can alternate with a missing one."""
+        from .. import inland_lake_fishing as action
+
+        self._bank_turns += 1
+        if self._bank_turns > _BANK_REPITCH_TURNS + MAX_NON_PROGRESS_SEARCH_TICKS:
+            return ("line_lost", 0.0)
+        bank = self.inner_bank
+        if bank is not None and bank.inward and not self.bank_side_locked:
+            # Count consecutive large reversals in place, not turns around a bend.
+            turn = dx if abs(dx) >= _BANK_LARGE_TURN_DX else 0
+            if not self._bank_walk_streak and not self._after_pause and turn * self._bank_last_dx < 0:
+                self._bank_reversals += 1
+            else:
+                self._bank_reversals = 0
+            self._bank_last_dx = turn
+            if self.bank_side_locked:
+                side = "左" if bank.inward > 0 else "右"
+                runtime.log(f"沿内岸连续反向转动，暂时固定向{side}侧找岸。", detail=True)
+        self._bank_walk_streak = 0
+        if self._bank_turns == _BANK_REPITCH_TURNS:
+            # Use the full startup pitch. A quick post-cast adjustment cannot recover from looking at the sky.
+            self._last_pivot = None
+            self.last_bearing_deg = 0.0
+            self.reset_line_search()
+            runtime.log("沿内岸连续转向仍未前进，重新压低镜头寻找岸线。", detail=True)
+            with timed("pitch"):
+                action.pitch_to_top_down(runtime, adapter, camera_move_fn=self._cam)
+        else:
+            if self.bank_side_locked and bank is not None and bank.inward * dx > 0:
+                # Ignore the opposing pivot or search sweep. Take a small
+                # look toward the original water side, then plan again.
+                dx = -bank.inward * min(abs(dx), 140)
+            self._cam(runtime.controller, dx, 0)
+            runtime.sleep(0.07 if self.missing_ticks else 0.055)
+        return ("pivoted", 0.0)
+
     def _step_inner_bank(
         self, runtime: Runtime, adapter: ForegroundInput, frame: Frame, plan: LineContour2DPlan,
         *, now: float, align_camera: bool, has_fish_candidate: bool, enable_sprint: bool, tick_s: float,
-    ) -> tuple[Literal["moved", "pivoted", "corner_needs_camera"], float]:
+    ) -> tuple[Literal["moved", "pivoted", "corner_needs_camera", "line_lost"], float]:
         """Re-evaluate each turn against the inner bank, without latching a painted-line pivot."""
         pivot, yaw = white_line_steer_step(plan.bearing_deg, self.last_bearing_deg, scale=self._steer_scale())
         # On the inside of a bend, forward motion during the camera
@@ -1492,9 +1550,7 @@ class _ContinuousLinePatrol:
             if not align_camera:
                 return ("corner_needs_camera", 0.0)
             self._last_pivot = (int(yaw), float(plan.bearing_deg), float(plan.dist_to_line_px), True)
-            self._cam(runtime.controller, yaw, 0)
-            runtime.sleep(0.055)
-            return ("pivoted", 0.0)
+            return self._turn_inner_bank(runtime, adapter, yaw)
         self.last_bearing_deg = plan.bearing_deg
         self.start_walk(adapter)
         if (abs(plan.bearing_deg) <= 10.0 and abs(plan.preview_bearing_deg) <= 16.0
@@ -1520,6 +1576,10 @@ class _ContinuousLinePatrol:
             if bounded:
                 self.stop_walk(adapter)
         self.walk_seconds += duration
+        if self._bank_turns:
+            self._bank_walk_streak += 1
+            if self._bank_walk_streak >= _BANK_RESUME_STEPS:
+                self._reset_bank_turns()
         return ("moved", 52.0 if self.currently_sprinting else 30.0)
 
     def walk_bank(self, adapter: ForegroundInput, keys: tuple[str, ...], duration: float) -> None:

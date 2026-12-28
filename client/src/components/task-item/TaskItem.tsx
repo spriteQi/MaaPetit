@@ -1,3 +1,4 @@
+import { TaskGameLanguageNotice } from '@/components/ui/GameLanguageNotice';
 import { DisclosureChevron } from '@/components/ui/Disclosure';
 import { RedeemCodesPanel } from '@/components/RedeemCodesPanel';
 import {
@@ -278,6 +279,7 @@ export function TaskItem({
                 >
                   {displayName}
                 </button>
+                <TaskGameLanguageNotice taskName={task.taskName} />
                 {periodLabel && (
                   <span
                     className="shrink-0 text-caption text-text-muted rounded-md bg-bg-panel px-1.5 py-0.5"
@@ -638,6 +640,7 @@ export function TaskItem({
                 >
                   {displayName}
                 </button>
+                <TaskGameLanguageNotice taskName={task.taskName} />
                 {periodLabel && (
                   <span
                     className="shrink-0 text-caption text-text-muted rounded-md bg-bg-panel px-1.5 py-0.5"
@@ -723,6 +726,7 @@ export function TaskItem({
                 >
                   {displayName}
                 </span>
+                <TaskGameLanguageNotice taskName={task.taskName} />
                 {periodLabel && (
                   <span className="shrink-0 text-caption text-text-muted rounded-lg bg-bg-tertiary px-1.5 py-0.5"
                     data-mp-tooltip={accountError ? t('taskItem.accountStateFailed', { error: accountError }) : completedPeriod ? t('taskItem.accountSkipHint') : t('taskItem.accountRecheckHint')}>

@@ -72,6 +72,12 @@ import type { RecipeStatusInfo } from '@/utils/cuisineRecipeStatus';
 
 const recipeById = new Map(CUISINE_RECIPES.map((recipe) => [recipe.id, recipe]));
 
+const ROUNDS_TEXT = {
+  exact: 'cookingWorkbench.autoCookPortionsUnit',
+  most: 'cookingWorkbench.autoCookPortionsMost',
+  about: 'cookingWorkbench.autoCookPortionsAbout',
+} as const;
+
 /** 解锁和熟练度。菜谱列表外的菜（什锦类）没有这两项，写「不适用」会被看成做不了，所以不写 */
 const hasStatus = (info: RecipeStatusInfo | undefined) => info !== undefined && info.status !== 'na';
 
@@ -399,7 +405,7 @@ export function AutoCookPlanList({
         const info = statusById.get(recipe.id);
         const estimate = servingsByRecipe.get(entry.recipe);
         const servings = estimate?.known ?? null;
-        const rounds = recipeRounds(recipe, entry.portions);
+        const count = recipeRounds(recipe, entry.portions, info?.proficiency);
         const isCollected = collected ? collected.has(recipe.id) : null;
         const short = estimate?.possible != null && estimate.possible < (entry.portions === UNLIMITED ? 1 : entry.portions);
         // The agent skips a dish the game has not learned; exploring it is the 自动探索 tab's job.
@@ -454,11 +460,11 @@ export function AutoCookPlanList({
                 <span>{t('cookingWorkbench.autoCookPortionsLabel')}</span>
                 {!disabled && <HelpTip alwaysVisible content={t('cookingWorkbench.autoCookPortionsHint')} />}
                 <span className="whitespace-nowrap">
-                  {rounds === null
+                  {count === null
                     ? t('cookingWorkbench.autoCookPortionsAll')
-                    : rounds === 0
+                    : count.rounds === 0
                       ? t('cookingWorkbench.autoCookPortionsSkip')
-                      : t('cookingWorkbench.autoCookPortionsUnit', { rounds })}
+                      : t(ROUNDS_TEXT[count.bound], { rounds: count.rounds })}
                 </span>
               </span>
             )}

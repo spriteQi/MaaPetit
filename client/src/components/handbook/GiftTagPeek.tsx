@@ -15,6 +15,12 @@ import { marketItemName } from '../aggregator/aggregatorLocale';
 import { ModalPortal, useModalFocusTrap } from '../ui/Modal';
 import { HandbookItemIcon } from './HandbookItemIcon';
 
+const SOURCE_NOTES = {
+  local: 'handbook.giftTagLocal',
+  wiki: 'handbook.giftTagWiki',
+  recipe: 'handbook.giftTagRecipe',
+} as const;
+
 interface Props {
   /** 要展开的标签；传 null 表示不显示 */
   tag: { name: string; itemCount?: number } | null;
@@ -30,7 +36,7 @@ export function GiftTagPeek({ tag, label, onClose, living, onOpenLiving }: Props
   const { t, i18n } = useTranslation();
   const dialog = useRef<HTMLDivElement>(null);
   // 没有清单的标签不弹浮层，焦点也不该被困住
-  const list = tag ? giftTagItems(tag.name) : null;
+  const list = tag ? giftTagItems(tag.name, living) : null;
   useModalFocusTrap({ active: Boolean(list), containerRef: dialog, onEscape: onClose });
   if (!tag || !list) return null;
   // 友邻资料的译名只覆盖一部分物品；没有的用聚合站的物品译名
@@ -63,7 +69,7 @@ export function GiftTagPeek({ tag, label, onClose, living, onOpenLiving }: Props
             <div className="min-w-0">
               <p className="truncate font-bold">{title}</p>
               <p className="text-xs text-text-secondary" data-gift-tag-source={list.source}>
-                {t(list.source === 'wiki' ? 'handbook.giftTagWiki' : 'handbook.giftTagLocal', {
+                {t(SOURCE_NOTES[list.source], {
                   count: list.items.length,
                   total,
                 })}

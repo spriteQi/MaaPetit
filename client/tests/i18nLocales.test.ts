@@ -56,7 +56,7 @@ it.each(Object.entries({ 'zh-CN': zhCN, 'en-US': enUS, 'zh-TW': zhTW, 'ja-JP': j
         'interfaceMotionEnabledHint',
       ],
       flowerWorkbench: ['capacityReferenceTitle', 'capacityReferenceLoad', 'capacityReferenceFlowers', 'capacityReferenceExceeded'],
-      cropWorkbench: ['recommendationSafetyNote', 'cellGiant', 'cellAlien', 'cellEmpty', 'cellPending', 'cellKingShort', 'cellGiantShort', 'cellAlienShort'],
+      cropWorkbench: ['recommendationSafetyNote', 'cellGiant', 'cellAlien', 'cellEmpty', 'cellPending', 'cellPendingTip', 'cellKingShort', 'cellGiantShort', 'cellAlienShort'],
     };
     for (const [namespace, keys] of Object.entries(required)) {
       for (const key of keys) expect(messages[namespace][key]?.trim(), `${namespace}.${key}`).toBeTruthy();
@@ -88,3 +88,19 @@ it('distinguishes cooking and exploration in Vietnamese', () => {
   expect(viVN.cookingWorkbench.autoCookRunning).toBe('Đang nấu theo kế hoạch…');
   expect(viVN.cookingWorkbench.exploreRunning).toBe('Đang khám phá món…');
 });
+
+it.each(Object.entries({ enUS, viVN, zhCN, zhTW, jaJP, koKR }))(
+  '%s supplies both game language notices directly',
+  (_language, locale) => {
+    for (const text of [
+      locale.common.gameLanguageRequired,
+      locale.common.gameLanguageChineseText,
+      locale.common.gameLanguageChineseTextHint,
+      locale.common.albumGameLanguageInstructions,
+    ]) {
+      expect(text?.trim()).toBeTruthy();
+      expect(text).not.toMatch(/\?{2,}|\uFFFD/);
+    }
+    expect(locale.common.gameLanguageRequired).not.toBe(locale.common.gameLanguageChineseText);
+  },
+);

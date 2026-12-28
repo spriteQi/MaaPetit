@@ -61,7 +61,7 @@ vi.mock('@/stores/appStore', () => ({
     setAllHelpImprove: () => {},
   }),
 }));
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en-US' } }) }));
 
 it.each([
   ['general', 'startup'],
@@ -180,6 +180,8 @@ vi.mock('@/components/settings/game/HotkeySection', () => ({ HotkeySection: () =
 it('splits game keys into Hotkeys and dialogue/pickup options into Task Runtime', () => {
   const runtimeHtml = renderToStaticMarkup(createElement(TaskRuntimeSection));
   const hotkeysHtml = renderToStaticMarkup(createElement(HotkeysPageSection));
+  expect(runtimeHtml.match(/data-game-language="required"/g)).toHaveLength(1);
+  expect(runtimeHtml.match(/data-game-language="chinese-text"/g)).toHaveLength(4);
   for (const key of dialogue.global_option) {
     if (key.startsWith('GameKey_')) {
       expect(hotkeysHtml).toContain(key);

@@ -117,10 +117,14 @@ function notifyToast(kind: 'success' | 'error' | 'warning', message: string): vo
   });
 }
 
+// Agent reports and older caches use a plain Chinese line for this recoverable error.
+const OPEN_ALBUM_HOME_LINE = '请在游戏中打开万象收藏首页，保持默认分组。';
+
 function safeReportLines(report: AlbumSyncReport | null | undefined): string[] {
-  return Array.isArray(report?.lines)
-    ? report.lines.filter((line): line is string => typeof line === 'string')
-    : [];
+  if (!Array.isArray(report?.lines)) return [];
+  return report.lines
+    .filter((line): line is string => typeof line === 'string')
+    .map((line) => line === OPEN_ALBUM_HOME_LINE ? i18n.t('album.openHome') : line);
 }
 
 async function readAlbumReport(session: string): Promise<AlbumSyncReport | null> {

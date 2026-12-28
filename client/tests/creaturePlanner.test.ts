@@ -9,7 +9,10 @@ import {
 import {
   buildPlanFromFilters,
   buildTargetPlans,
+  collectUnownedCreatureIds,
   comparePlans,
+  filterCreatureIdsByConditions,
+  matchesPlannerConditionFilter,
   refreshPlanOwnedStats,
   summarizeCreaturePool,
 } from '@/utils/creaturePlanner';
@@ -79,6 +82,48 @@ describe('enhanced creature condition filters', () => {
 function waterfallSampleId(): string {
   return creatures.find((item) => item.kind === 'fish' && item.habitat === 'waterfall')!.id;
 }
+
+describe('creature planner target import and spawn-condition filters', () => {
+  it('collects all unowned creatures and filters them by area, time and weather', () => {
+    const owned = new Set(creatures.slice(0, 3).map((item) => item.id));
+    const allUnowned = collectUnownedCreatureIds(owned);
+    expect(allUnowned).toHaveLength(creatures.length - 3);
+    expect(allUnowned.every((id) => !owned.has(id))).toBe(true);
+
+    const nightHexia = collectUnownedCreatureIds(owned, { area: 'hexia', time: 'night' });
+    expect(nightHexia.length).toBeGreaterThan(0);
+    for (const id of nightHexia) {
+      const creature = creatureById.get(id)!;
+      expect(owned.has(id)).toBe(false);
+      expect(matchesPlannerConditionFilter(creature, { area: 'hexia', time: 'night' })).toBe(true);
+      expect(creature.time).toMatch(/^(all|night)$/);
+      expect(['home', 'hexia']).toContain(creature.where);
+    }
+
+    const dayOnly = collectUnownedCreatureIds(owned, { area: 'hexia', time: 'day' });
+    expect(dayOnly.every((id) => {
+      const creature = creatureById.get(id)!;
+      return creature.time === 'all' || creature.time === 'day';
+    })).toBe(true);
+    expect(dayOnly).not.toEqual(nightHexia);
+  });
+
+  it('filters selected target ids by conditions while preserving order and deduplicating', () => {
+    const filtered = filterCreatureIdsByConditions(
+      creatures.map((item) => item.id),
+      { area: 'hexia', time: 'day', weather: 'clear' },
+    );
+    expect(filtered.length).toBeGreaterThan(0);
+    for (const id of filtered) {
+      const creature = creatureById.get(id)!;
+      expect(creature.weather).toBe('all');
+      expect(creature.time === 'all' || creature.time === 'day').toBe(true);
+      expect(['home', 'hexia']).toContain(creature.where);
+    }
+    expect(filterCreatureIdsByConditions([filtered[0], filtered[0], 'missing-id'], { area: 'all' }))
+      .toEqual([filtered[0]]);
+  });
+});
 
 describe('creature farming planner and comparison', () => {
   it('derives deduplicated home plans with co-occurring bycatch for a target fish', () => {

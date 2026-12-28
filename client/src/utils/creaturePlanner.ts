@@ -105,6 +105,48 @@ export function summarizeCreaturePool(
   };
 }
 
+export interface PlannerConditionFilter {
+  area?: CreatureAreaFilter;
+  season?: string;
+  time?: string;
+  weather?: string;
+}
+
+export function matchesPlannerConditionFilter(
+  creature: Creature,
+  filter: PlannerConditionFilter = {},
+): boolean {
+  return creatureInArea(creature, filter.area ?? 'all') &&
+    matchesCreatureSeason(creature, filter.season ?? 'any', 'pool') &&
+    matchesCreatureTime(creature, filter.time ?? 'any', 'pool') &&
+    matchesCreatureWeather(creature, filter.weather ?? 'any', 'pool');
+}
+
+export function filterCreatureIdsByConditions(
+  ids: readonly string[],
+  filter: PlannerConditionFilter = {},
+): string[] {
+  const seen = new Set<string>();
+  const matched: string[] = [];
+  for (const id of ids) {
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const creature = creatureById.get(id);
+    if (creature && matchesPlannerConditionFilter(creature, filter)) matched.push(id);
+  }
+  return matched;
+}
+
+export function collectUnownedCreatureIds(
+  owned: ReadonlySet<string>,
+  filter: PlannerConditionFilter = {},
+  pool: readonly Creature[] = creatures,
+): string[] {
+  return pool
+    .filter((creature) => !owned.has(creature.id) && matchesPlannerConditionFilter(creature, filter))
+    .map((creature) => creature.id);
+}
+
 interface ScenarioCell {
   season: string;
   time: string;

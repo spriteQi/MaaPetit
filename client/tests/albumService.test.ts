@@ -520,6 +520,20 @@ describe('albumService lifecycle', () => {
     expect(JSON.parse(storage.getItem(key)!)).toEqual(['daisy:white', 'daisy:yellow']);
   });
 
+  it.each([
+    ['vi-VN', 'Mở trang chính Bộ Sưu Tập trong game và giữ nhóm mặc định.'],
+    ['en-US', 'Open the Omnidex home page in the game and keep the default grouping.'],
+  ] as const)('localizes the Omnidex home-page failure in %s and keeps other log lines', async (language, message) => {
+    setLanguage(language);
+    const original = ['扫描中断', '请在游戏中打开万象收藏首页，保持默认分组。'];
+    mocks.waitForTaskResult.mockResolvedValueOnce('failed');
+    mocks.apiGet.mockResolvedValue({ status: 'failed', lines: original, results: null });
+    await startAlbum();
+    expect(useAlbum.getState().lines).toEqual(['扫描中断', message]);
+    expect(mocks.toastError).toHaveBeenCalledWith(message);
+    expect(original[1]).toBe('请在游戏中打开万象收藏首页，保持默认分组。');
+  });
+
   it('offers cached names on task failure but only adds the choices, never replacing progress', async () => {
     const key = 'maapetit-flower-owned-v1';
     storage.setItem(key, '["daisy:white"]');

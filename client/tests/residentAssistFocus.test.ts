@@ -31,6 +31,7 @@ vi.mock('@/stores/accountStateStore', () => ({
 
 let dom: ReturnType<typeof makeWorkbenchDom>;
 let root: Root;
+const initialLanguage = i18n.language;
 const panel = () => dom.document.body.elements('div').find(el => el.getAttribute('role') === 'dialog');
 const focus = () => dom.document.activeElement;
 
@@ -61,6 +62,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await act(async () => root.unmount());
+  await i18n.changeLanguage(initialLanguage);
   vi.unstubAllGlobals();
 });
 
@@ -87,6 +89,30 @@ async function open(compact = true, keyboard = true) {
   await act(async () => trigger.click());
   return trigger;
 }
+
+it('shows the game language requirement for an off rhythm switch and notes both auto-claims', async () => {
+  await i18n.changeLanguage('en-US');
+  await open();
+  const dialog = panel()!;
+  const badges = dialog.elements('span').filter(el => el.getAttribute('data-game-language'));
+  const orderPreferences = dialog.elements('dialog')[0];
+  const residentBadges = badges.filter(el => !orderPreferences.contains(el));
+  expect(residentBadges.map(el => el.getAttribute('data-game-language')).sort())
+    .toEqual(['chinese-text', 'chinese-text', 'required']);
+  const orderBadge = badges.find(el => orderPreferences.contains(el))!;
+  expect(orderBadge.getAttribute('data-game-language')).toBe('chinese-text');
+  const fishing = orderPreferences.elements('label').find(el => el.contains(orderBadge));
+  expect(fishing?.elements('input')[0]?.getAttribute('aria-describedby'))
+    .toBe(orderBadge.getAttribute('id'));
+  const hourly = dialog.elements('input').find(el =>
+    el.getAttribute('aria-label') === i18n.t('residentAssist.features.AssistStarOrder.label'));
+  expect(hourly).toBeDefined();
+  expect(hourly!.getAttribute('aria-describedby')).toBeNull();
+  const rhythm = dialog.elements('input').find(el =>
+    el.getAttribute('aria-label') === i18n.t('residentAssist.features.AssistRhythm.label'));
+  const rhythmNote = badges.find(el => el.getAttribute('data-game-language') === 'required')!;
+  expect(rhythm?.getAttribute('aria-describedby')).toBe(rhythmNote.getAttribute('id'));
+});
 
 it('enters the modal, wraps Tab in both directions and restores the keyboard trigger', async () => {
   const trigger = await open();

@@ -130,7 +130,8 @@
       }
     ],
     "tags": [
-      "素菜"
+      "素菜",
+      "主食"
     ],
     "buffFamily": "none",
     "buffTier": null,
@@ -199,7 +200,8 @@
       }
     ],
     "tags": [
-      "素菜"
+      "素菜",
+      "主食"
     ],
     "buffFamily": "none",
     "buffTier": null,
@@ -233,7 +235,8 @@
       }
     ],
     "tags": [
-      "素菜"
+      "素菜",
+      "主食"
     ],
     "buffFamily": "none",
     "buffTier": null,
@@ -302,7 +305,8 @@
       }
     ],
     "tags": [
-      "素菜"
+      "素菜",
+      "主食"
     ],
     "buffFamily": "none",
     "buffTier": null,
@@ -476,7 +480,8 @@
       }
     ],
     "tags": [
-      "素菜"
+      "素菜",
+      "主食"
     ],
     "buffFamily": "chop",
     "buffTier": 1,
@@ -545,7 +550,8 @@
       }
     ],
     "tags": [
-      "荤素菜"
+      "荤素菜",
+      "主食"
     ],
     "buffFamily": "none",
     "buffTier": null,
@@ -614,7 +620,8 @@
       }
     ],
     "tags": [
-      "荤素菜"
+      "荤素菜",
+      "主食"
     ],
     "buffFamily": "none",
     "buffTier": null,
@@ -823,7 +830,8 @@
       }
     ],
     "tags": [
-      "素菜"
+      "素菜",
+      "主食"
     ],
     "buffFamily": "sow",
     "buffTier": 1,
@@ -857,7 +865,8 @@
       }
     ],
     "tags": [
-      "素菜"
+      "素菜",
+      "主食"
     ],
     "buffFamily": "till",
     "buffTier": 1,
@@ -891,7 +900,8 @@
       }
     ],
     "tags": [
-      "素菜"
+      "素菜",
+      "主食"
     ],
     "buffFamily": "none",
     "buffTier": null,
@@ -960,7 +970,8 @@
       }
     ],
     "tags": [
-      "荤素菜"
+      "荤素菜",
+      "主食"
     ],
     "buffFamily": "stealth",
     "buffTier": 1,
@@ -1441,7 +1452,8 @@
       }
     ],
     "tags": [
-      "荤素菜"
+      "荤素菜",
+      "主食"
     ],
     "buffFamily": "none",
     "buffTier": null,
@@ -1510,7 +1522,8 @@
       }
     ],
     "tags": [
-      "荤素菜"
+      "荤素菜",
+      "主食"
     ],
     "buffFamily": "stealth",
     "buffTier": 1,
@@ -1594,7 +1607,8 @@
       }
     ],
     "tags": [
-      "素菜"
+      "素菜",
+      "主食"
     ],
     "buffFamily": "none",
     "buffTier": null,
@@ -1850,7 +1864,8 @@
       }
     ],
     "tags": [
-      "素菜"
+      "素菜",
+      "主食"
     ],
     "buffFamily": "sow",
     "buffTier": 1,
@@ -1892,7 +1907,8 @@
       }
     ],
     "tags": [
-      "荤素菜"
+      "荤素菜",
+      "主食"
     ],
     "buffFamily": "sow",
     "buffTier": 1,
@@ -1934,7 +1950,8 @@
       }
     ],
     "tags": [
-      "素菜"
+      "素菜",
+      "主食"
     ],
     "buffFamily": "sow",
     "buffTier": 1,
@@ -2148,7 +2165,8 @@
       }
     ],
     "tags": [
-      "荤素菜"
+      "荤素菜",
+      "主食"
     ],
     "buffFamily": "till",
     "buffTier": 2,
@@ -2190,7 +2208,8 @@
       }
     ],
     "tags": [
-      "荤素菜"
+      "荤素菜",
+      "主食"
     ],
     "buffFamily": "fishing",
     "buffTier": 2,
@@ -2275,7 +2294,8 @@
       }
     ],
     "tags": [
-      "荤素菜"
+      "荤素菜",
+      "主食"
     ],
     "buffFamily": "till",
     "buffTier": 2,
@@ -2993,7 +3013,8 @@
       }
     ],
     "tags": [
-      "素菜"
+      "素菜",
+      "主食"
     ],
     "buffFamily": "till",
     "buffTier": 1,
@@ -3035,7 +3056,8 @@
       }
     ],
     "tags": [
-      "荤素菜"
+      "荤素菜",
+      "主食"
     ],
     "buffFamily": "fishing",
     "buffTier": 1,
@@ -3289,7 +3311,8 @@
       }
     ],
     "tags": [
-      "荤素菜"
+      "荤素菜",
+      "主食"
     ],
     "buffFamily": "till",
     "buffTier": 2,
@@ -3382,7 +3405,8 @@
       }
     ],
     "tags": [
-      "素菜"
+      "素菜",
+      "主食"
     ],
     "buffFamily": "chop",
     "buffTier": 1,
@@ -3432,7 +3456,8 @@
       }
     ],
     "tags": [
-      "素菜"
+      "素菜",
+      "主食"
     ],
     "buffFamily": "till",
     "buffTier": 2,
@@ -3482,7 +3507,8 @@
       }
     ],
     "tags": [
-      "素菜"
+      "素菜",
+      "主食"
     ],
     "buffFamily": "happy",
     "buffTier": 2,
@@ -3626,7 +3652,8 @@
       }
     ],
     "tags": [
-      "荤素菜"
+      "荤素菜",
+      "主食"
     ],
     "buffFamily": "stealth",
     "buffTier": 2,
@@ -3676,7 +3703,8 @@
       }
     ],
     "tags": [
-      "荤素菜"
+      "荤素菜",
+      "主食"
     ],
     "buffFamily": "fishing",
     "buffTier": 3,
@@ -3879,7 +3907,8 @@
       }
     ],
     "tags": [
-      "荤素菜"
+      "荤素菜",
+      "主食"
     ],
     "buffFamily": "till",
     "buffTier": 3,
@@ -3929,7 +3958,8 @@
       }
     ],
     "tags": [
-      "荤素菜"
+      "荤素菜",
+      "主食"
     ],
     "buffFamily": "stealth",
     "buffTier": 3,
@@ -3979,7 +4009,8 @@
       }
     ],
     "tags": [
-      "荤素菜"
+      "荤素菜",
+      "主食"
     ],
     "buffFamily": "sow",
     "buffTier": 3,
@@ -4029,7 +4060,8 @@
       }
     ],
     "tags": [
-      "荤素菜"
+      "荤素菜",
+      "主食"
     ],
     "buffFamily": "fishing",
     "buffTier": 3,
@@ -4079,7 +4111,8 @@
       }
     ],
     "tags": [
-      "荤素菜"
+      "荤素菜",
+      "主食"
     ],
     "buffFamily": "sow",
     "buffTier": 3,
@@ -4129,7 +4162,8 @@
       }
     ],
     "tags": [
-      "素菜"
+      "素菜",
+      "主食"
     ],
     "buffFamily": "till",
     "buffTier": 3,
@@ -4481,7 +4515,8 @@
       }
     ],
     "tags": [
-      "素菜"
+      "素菜",
+      "主食"
     ],
     "buffFamily": "sow",
     "buffTier": 2,
@@ -4776,7 +4811,8 @@
       }
     ],
     "tags": [
-      "荤素菜"
+      "荤素菜",
+      "主食"
     ],
     "buffFamily": "sow",
     "buffTier": 3,
@@ -5324,7 +5360,8 @@
       }
     ],
     "tags": [
-      "素菜"
+      "素菜",
+      "主食"
     ],
     "buffFamily": "none",
     "buffTier": null,
@@ -5427,7 +5464,8 @@
       }
     ],
     "tags": [
-      "荤素菜"
+      "荤素菜",
+      "主食"
     ],
     "buffFamily": "none",
     "buffTier": null,

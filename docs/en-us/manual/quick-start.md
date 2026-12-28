@@ -20,6 +20,12 @@ Follow these steps to extract the portable package, verify display and permissio
 > [!WARNING]
 > Do **not** download `*-from-v*.patch.zip` for a fresh installation. `.patch.zip` archives contain only changed files for the built-in updater and lack the native framework and bundled Python runtime. Also avoid running `MaaPetit.exe` directly inside a zip previewer, from a bare drive root (`C:\` or `D:\`), or under `C:\Program Files\`.
 
+## Game Language Notices
+
+A feature marked **Game needs 简体中文** requires Simplified Chinese in the game. **Reads Chinese text** means the feature recognizes Chinese text in the game. Other game languages have not been tested. MaaPetit’s display language is a separate setting. These notices appear when the display language is set to a language other than Simplified Chinese.
+
+For Star Order reminders, the notice applies only to reading orders while fishing. The hourly reminder uses the clock. For Auto Tree Chopping, the requirement applies to the **Map selection** route.
+
 ## First-Launch Checklist
 
 1. Launch `MaaPetit.exe`. If Windows prompts that the Visual C++ runtime is missing or outdated, finish the guided installation and restart if asked.

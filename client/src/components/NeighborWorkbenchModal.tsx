@@ -315,13 +315,13 @@ export function NeighborWorkbenchModal({
               {neighbor.gifts[kind]?.map((gift) =>
                 gift.kind === 'tag' ? (
                   (() => {
-                    // 有清单的标签（本地图鉴或 BWIKI 整理）整张卡可点，弹出全部物品；没有的保持纯展示。
-                    const listed = Boolean(giftTagItems(gift.name));
+                    // 有清单的标签整张卡可点，弹出全部物品；没有的保持纯展示。资料没给件数的不写「0 件」。
+                    const listed = Boolean(giftTagItems(gift.name, living));
                     const content = (
                       <>
                         <span className="block">
-                          <strong>{nt(gift.name.replace(/^#/, ''))}</strong> ·{' '}
-                          {t('handbook.itemCount', { count: gift.itemCount ?? 0 })}
+                          <strong>{nt(gift.name.replace(/^#/, ''))}</strong>
+                          {gift.itemCount ? ` · ${t('handbook.itemCount', { count: gift.itemCount })}` : ''}
                           {listed && <span className="text-text-secondary"> ›</span>}
                         </span>
                         <span className="mt-1 flex flex-wrap gap-1">

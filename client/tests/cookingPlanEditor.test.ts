@@ -156,6 +156,22 @@ describe('the plan list as a controlled component', () => {
     expect(html()).toContain('cookingWorkbench.autoCookStockUnknown');
   });
 
+  it('says how many rounds a dish takes, and how sure that is', async () => {
+    const shown = async (proficiency: RecipeStatusInfo['proficiency'], portions: number) => {
+      await render(React.createElement(AutoCookPlanList, {
+        entries: [{ ...entries[0], portions }], statusById: new Map([['时鱼汤', info('unlocked', proficiency)]]),
+        inventory: null, limits: {}, onChange: vi.fn(), emptyText: 'empty',
+      }));
+      return html().match(/autoCookPortions(?:Unit|Most|About|All|Skip)(?:\(rounds=\d+\))?/)?.[0];
+    };
+    expect(await shown(2, 5)).toBe('autoCookPortionsUnit(rounds=1)');
+    expect(await shown(1, 5)).toBe('autoCookPortionsMost(rounds=5)');
+    expect(await shown(1, 12)).toBe('autoCookPortionsAbout(rounds=7)');
+    expect(await shown(null, 5)).toBe('autoCookPortionsMost(rounds=5)');
+    expect(await shown(1, -1)).toBe('autoCookPortionsAll');
+    expect(await shown(1, 0)).toBe('autoCookPortionsSkip');
+  });
+
   it('shows the shared stock limit and accepts infinity or zero for portions', async () => {
     const onChange = vi.fn();
     await render(React.createElement(AutoCookPlanList, {

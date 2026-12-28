@@ -5,7 +5,7 @@
  * 「自动做菜」用任务自己的选项，两边互不读取。两边用同一组编辑组件和
  * 下面这些增删改函数，交给智能体的清单和保留数量形状也相同（见 cookingPlanOption.ts）。
  */
-import type { CuisineInventory } from '@/services/cuisineRecordService';
+import type { CuisineInventory, ProficiencyLevel } from '@/services/cuisineRecordService';
 import { cookingDetails, cookingItems } from '@/utils/handbookCooking';
 import { CUISINE_RECIPES, type CuisineRecipe, type DishCategoryId } from '@/utils/cuisineRecipes';
 import type { RecipeStatusInfo } from '@/utils/cuisineRecipeStatus';
@@ -333,10 +333,35 @@ export function roundsFor(portions: number): number | null {
   return portions === UNLIMITED ? null : Math.ceil(portions / PORTIONS_PER_ROUND);
 }
 
-/** 这道菜的份数分成几轮：自由烹饪专属的菜没有数量条，一次做一份 */
-export function recipeRounds(recipe: CuisineRecipe, portions: number): number | null {
-  if (recipe.category !== 'free') return roundsFor(portions);
-  return portions === UNLIMITED ? null : portions;
+/** 熟练度到「掌握」（2）才有数量条，之前一轮只做 1 份；从「入门」到「掌握」要做成 5 份 */
+const BATCH_PROFICIENCY = 2;
+const PORTIONS_TO_BATCH = 5;
+
+/** 做几轮，以及这个数有多准：正好、最多，还是大约 */
+export interface RoundCount {
+  rounds: number;
+  bound: 'exact' | 'most' | 'about';
+}
+
+/**
+ * 这道菜的份数分成几轮，做到用完返回 null。自由烹饪专属的菜没有数量条，一次做一份。
+ * 记录里还没到「掌握」的菜先一份一份做，能批量后每轮最多 5 份。记录里没有已经做成了几份，按从头做起算：
+ * 5 份以内是最多要做的轮数；再多就只是大约，做成奇怪的料理或奇迹盛宴的那份不算熟练度，会晚一点才能批量。
+ * 还不知道熟练度的菜也这样算：写成「1 轮」的话，还不能批量时就估少了。
+ */
+export function recipeRounds(
+  recipe: CuisineRecipe,
+  portions: number,
+  proficiency: ProficiencyLevel | null = null,
+): RoundCount | null {
+  if (portions === UNLIMITED) return null;
+  if (recipe.category === 'free') return { rounds: portions, bound: 'exact' };
+  if ((proficiency !== null && proficiency >= BATCH_PROFICIENCY) || portions <= 1) {
+    return { rounds: roundsFor(portions) ?? 0, bound: 'exact' };
+  }
+  const single = Math.min(portions, PORTIONS_TO_BATCH);
+  const rounds = single + Math.ceil((portions - single) / PORTIONS_PER_ROUND);
+  return { rounds, bound: portions > PORTIONS_TO_BATCH ? 'about' : 'most' };
 }
 
 /** 一格选了哪些食材和食材组（没选是空的） */

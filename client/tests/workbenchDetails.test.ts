@@ -294,6 +294,26 @@ describe('workbench detail navigation', () => {
     expect(holder.elements('button').filter((entry) => entry.getAttribute('data-collect-icon') !== null).length).toBeGreaterThan(1);
   });
 
+  it('shows the pending explanation on pending seedlings and the radiant formation king', async () => {
+    await render(React.createElement(CropWorkbenchModal, { open: true, onClose }));
+    await click(button(i18n.t('cropWorkbench.formKing')));
+    const pendingCells = dom.document.body.elements('div').filter((entry) => text(entry) === i18n.t('cropWorkbench.cellPending'));
+    expect(pendingCells).toHaveLength(2);
+    expect(pendingCells.every((entry) => entry.getAttribute('data-mp-tooltip') === i18n.t('cropWorkbench.cellPendingTip'))).toBe(true);
+    const tooltipCells = () => dom.document.body.elements('div').filter((entry) =>
+      entry.getAttribute('data-mp-tooltip') === i18n.t('cropWorkbench.cellPendingTip'),
+    );
+    expect(tooltipCells().map(text)).toEqual([i18n.t('cropWorkbench.cellPending'), i18n.t('cropWorkbench.cellPending')]);
+    const nonPendingCells = dom.document.body.elements('div').filter((entry) =>
+      ['cellGiant', 'cellAlien', 'cellEmpty'].some((key) => text(entry) === i18n.t(`cropWorkbench.${key}`)),
+    );
+    expect(nonPendingCells.length).toBeGreaterThan(0);
+    expect(nonPendingCells.every((entry) => entry.getAttribute('data-mp-tooltip') === null)).toBe(true);
+
+    await click(button(i18n.t('cropWorkbench.formRadiant')));
+    expect(tooltipCells().map(text)).toEqual([i18n.t('cropWorkbench.cellKingShort')]);
+  });
+
   it('folds the fruit index and level roadmap into the crop page', async () => {
     await render(React.createElement(CropWorkbenchModal, { open: true, onClose, initialTab: 'handbook' }));
     // No separate index tab any more: its progress, forms and level roadmap sit above the cards.
@@ -469,14 +489,23 @@ describe('crop workbench navigation', () => {
   });
 
   it('dismisses the album sync portal when another page replaces the workbench', async () => {
+    setLanguage('en-US');
     const page = (open: boolean) => React.createElement(CropWorkbenchModal, {
       open, onClose, variant: 'page', initialTab: 'handbook', jumpSeq: 0,
     });
     const syncDialog = () => dom.document.body.elements('div')
       .find(entry => entry.getAttribute('data-testid') === 'album-sync-dialog');
     await render(page(true));
-    await click(buttons().find(entry => entry.getAttribute('data-testid') === 'album-sync-trigger')!);
+    const trigger = buttons().find(entry => entry.getAttribute('data-testid') === 'album-sync-trigger')!;
+    const badges = () => dom.document.body.elements('span')
+      .filter(entry => entry.getAttribute('data-game-language') === 'required');
+    expect(badges()).toHaveLength(1);
+    expect(trigger.contains(badges()[0])).toBe(false);
+    await click(trigger);
     expect(syncDialog()).toBeDefined();
+    expect(badges().some(entry => syncDialog()!.contains(entry))).toBe(true);
+    expect(buttons().find(entry => entry.getAttribute('data-testid') === 'album-sync-start')!
+      .getAttribute('disabled')).toBeNull();
     await render(page(false));
     expect(syncDialog()).toBeUndefined();
     await escape();
@@ -1094,12 +1123,14 @@ describe('starsea bountiful chests', () => {
 });
 
 describe('neighbor gift tags', () => {
-  it('opens the full item list from a tag card and keeps plain cards for tags without a list', async () => {
+  it('opens the full item list from every tag card', async () => {
     await render(React.createElement(NeighborWorkbenchModal, { open: true, onClose, initialNeighborId: 'manna' }));
     const tagButtons = buttons().filter((entry) => entry.getAttribute('data-gift-tag'));
-    expect(tagButtons.map((entry) => entry.getAttribute('data-gift-tag'))).toEqual(['黑色', '白色', '拖鞋']);
+    expect(tagButtons.map((entry) => entry.getAttribute('data-gift-tag'))).toEqual(['黑色', '白色', '含水果', '拖鞋', '辣椒']);
+    // The data gives no count for this one, and that is not zero.
+    expect(tagButtons[2].textContent).not.toMatch(/\d/);
 
-    await click(tagButtons[2]);
+    await click(tagButtons[3]);
     const peek = dom.document.body.elements('div').find((entry) => entry.getAttribute('data-gift-tag-peek') === '拖鞋');
     expect(peek).toBeDefined();
     expect(text(peek!)).toContain('简单人字拖');

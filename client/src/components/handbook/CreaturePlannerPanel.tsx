@@ -16,11 +16,15 @@ import {
 import { isletById } from '@/utils/handbookStarsea';
 import {
   buildTargetPlans,
+  collectUnownedCreatureIds,
   comparePlans,
+  filterCreatureIdsByConditions,
+  matchesPlannerConditionFilter,
   refreshPlanOwnedStats,
   type CompanionScope,
   type FarmingPlan,
   type PlanSortMode,
+  type PlannerConditionFilter,
 } from '@/utils/creaturePlanner';
 import { HandbookItemIcon } from './HandbookItemIcon';
 import { HandbookChoice, HandbookLink, HandbookSearch, HandbookSection, handbookSelected } from './HandbookUI';
@@ -33,6 +37,8 @@ interface Props {
   targetIds: readonly string[];
   pinnedPlans: readonly FarmingPlan[];
   onToggleTarget: (id: string) => void;
+  onAddTargets: (ids: string[]) => void;
+  onRemoveTargets: (ids: string[]) => void;
   onClearTargets: () => void;
   onToggleOwned: (id: string) => void;
   onOpenCreature: (id: string) => void;
@@ -47,6 +53,15 @@ const WEATHER_OPTIONS = ['any', 'clear', 'rain', 'snow'] as const;
 const SCOPE_OPTIONS: readonly CompanionScope[] = ['same-habitat', 'all-kinds'];
 const PLAN_SORT_OPTIONS: readonly PlanSortMode[] = ['coverage', 'missing', 'focused', 'rare'];
 const DEFAULT_COMPANION_PREVIEW = 10;
+const DEFAULT_TARGET_PREVIEW_PER_REGION = 4;
+const TARGET_REGION_ORDER = ['hexia', 'tafa', 'home', 'starsea'] as const;
+type TargetRegion = (typeof TARGET_REGION_ORDER)[number];
+
+function targetRegion(creature: Creature): TargetRegion {
+  if (creature.where === 'home') return 'home';
+  if (creature.where.startsWith('starsea')) return 'starsea';
+  return creature.where === 'tafa' ? 'tafa' : 'hexia';
+}
 
 const SELECT_CLASS =
   'h-8 rounded-md border border-border bg-bg-elevated px-2.5 text-xs text-text-primary hover:border-border-strong transition-colors';
@@ -101,6 +116,8 @@ export function CreaturePlannerPanel({
   targetIds,
   pinnedPlans,
   onToggleTarget,
+  onAddTargets,
+  onRemoveTargets,
   onClearTargets,
   onToggleOwned,
   onOpenCreature,
@@ -112,6 +129,7 @@ export function CreaturePlannerPanel({
   const label = (value: string) => t(`handbook.labels.${value}`, { defaultValue: value });
 
   const [targetQuery, setTargetQuery] = useState('');
+  const [targetsExpanded, setTargetsExpanded] = useState(false);
   const [season, setSeason] = useState('any');
   const [time, setTime] = useState('any');
   const [weather, setWeather] = useState('any');
@@ -120,10 +138,52 @@ export function CreaturePlannerPanel({
   const [onlyMissingCompanions, setOnlyMissingCompanions] = useState(false);
   const [expandedPlanIds, setExpandedPlanIds] = useState<Set<string>>(() => new Set());
 
+  const conditionFilter = useMemo<PlannerConditionFilter>(
+    () => ({ area, season, time, weather }),
+    [area, season, time, weather],
+  );
+  const hasConditionFilter =
+    area !== 'all' || season !== 'any' || time !== 'any' || weather !== 'any';
+
   const targetIdSet = useMemo(() => new Set(targetIds), [targetIds]);
+  const matchedTargetIds = useMemo(
+    () => filterCreatureIdsByConditions(targetIds, conditionFilter),
+    [targetIds, conditionFilter],
+  );
   const selectedTargets = useMemo(
-    () => targetIds.map((id) => creatureById.get(id)).filter((item): item is Creature => Boolean(item)),
-    [targetIds],
+    () => matchedTargetIds.map((id) => creatureById.get(id)).filter((item): item is Creature => Boolean(item)),
+    [matchedTargetIds],
+  );
+  const hiddenTargetCount = Math.max(0, targetIds.length - matchedTargetIds.length);
+  const targetGroups = useMemo(() => {
+    const grouped = new Map<TargetRegion, Creature[]>();
+    for (const item of selectedTargets) {
+      const region = targetRegion(item);
+      const bucket = grouped.get(region);
+      if (bucket) bucket.push(item);
+      else grouped.set(region, [item]);
+    }
+    return TARGET_REGION_ORDER
+      .map((region) => ({ region, items: grouped.get(region) ?? [] }))
+      .filter((group) => group.items.length > 0);
+  }, [selectedTargets]);
+  const overflowTargetCount = targetGroups.reduce(
+    (count, group) => count + Math.max(0, group.items.length - DEFAULT_TARGET_PREVIEW_PER_REGION),
+    0,
+  );
+
+  const unownedIds = useMemo(() => collectUnownedCreatureIds(owned), [owned]);
+  const filteredUnownedIds = useMemo(
+    () => collectUnownedCreatureIds(owned, conditionFilter),
+    [owned, conditionFilter],
+  );
+  const ownedSelectedIds = useMemo(
+    () => targetIds.filter((id) => owned.has(id)),
+    [targetIds, owned],
+  );
+  const matchedUnownedCount = useMemo(
+    () => matchedTargetIds.filter((id) => !owned.has(id)).length,
+    [matchedTargetIds, owned],
   );
 
   const searchCandidates = useMemo(() => {
@@ -131,12 +191,12 @@ export function CreaturePlannerPanel({
     const list = trimmed
       ? creatures.filter((item) => matchesHandbookQuery(trimmed, ...Object.values(item.names)))
       : creatures.filter((item) => !owned.has(item.id) && item.rank >= 2);
-    return list.slice(0, 12);
-  }, [targetQuery, owned]);
+    return list.filter((item) => matchesPlannerConditionFilter(item, conditionFilter)).slice(0, 12);
+  }, [targetQuery, owned, conditionFilter]);
 
   const recommendedPlans = useMemo(
     () => buildTargetPlans({
-      targetIds,
+      targetIds: matchedTargetIds,
       owned,
       area,
       season,
@@ -146,12 +206,12 @@ export function CreaturePlannerPanel({
       sortBy,
       maxPlans: 24,
     }),
-    [targetIds, owned, area, season, time, weather, companionScope, sortBy],
+    [matchedTargetIds, owned, area, season, time, weather, companionScope, sortBy],
   );
 
   const livePinnedPlans = useMemo(
-    () => pinnedPlans.map((plan) => refreshPlanOwnedStats(plan, owned, targetIds.length > 0 ? targetIds : undefined)),
-    [pinnedPlans, owned, targetIds],
+    () => pinnedPlans.map((plan) => refreshPlanOwnedStats(plan, owned, matchedTargetIds)),
+    [pinnedPlans, owned, matchedTargetIds],
   );
   const pinnedIdSet = useMemo(() => new Set(livePinnedPlans.map((plan) => plan.id)), [livePinnedPlans]);
   const comparison = useMemo(() => comparePlans(livePinnedPlans), [livePinnedPlans]);
@@ -175,7 +235,39 @@ export function CreaturePlannerPanel({
             placeholder={t('handbook.plannerSearchPlaceholder')}
             className="max-w-none flex-1"
           />
-          {selectedTargets.length > 0 && (
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onAddTargets(unownedIds)}
+            disabled={unownedIds.length === 0}
+            className="mp-btn mp-btn-sm"
+          >
+            <Plus size={13} />
+            <span>{t('handbook.plannerImportUnowned', { count: unownedIds.length })}</span>
+          </button>
+          {hasConditionFilter && (
+            <button
+              type="button"
+              onClick={() => onAddTargets(filteredUnownedIds)}
+              disabled={filteredUnownedIds.length === 0}
+              className="mp-btn mp-btn-sm"
+            >
+              <Plus size={13} />
+              <span>{t('handbook.plannerImportFiltered', { count: filteredUnownedIds.length })}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => onRemoveTargets(ownedSelectedIds)}
+            disabled={ownedSelectedIds.length === 0}
+            className="mp-btn mp-btn-sm"
+          >
+            <Trash2 size={13} />
+            <span>{t('handbook.plannerRemoveOwned', { count: ownedSelectedIds.length })}</span>
+          </button>
+          {targetIds.length > 0 && (
             <button type="button" onClick={onClearTargets} className="mp-btn mp-btn-sm">
               <Trash2 size={13} />
               <span>{t('handbook.plannerClearTargets')}</span>
@@ -183,37 +275,129 @@ export function CreaturePlannerPanel({
           )}
         </div>
 
+        <div className="space-y-2 rounded-md border border-border bg-bg-elevated p-2.5">
+          <p className="text-xs font-semibold text-text-secondary">
+            {t('handbook.plannerTargetFilterTitle')}
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <HandbookChoice
+              value={area}
+              onChange={onAreaChange}
+              label={label('area')}
+              options={creatureAreaFilters.map((value) => ({
+                id: value,
+                label: value === 'all' ? label('allAreas') : label(value),
+              }))}
+            />
+            <SelectDropdown
+              ariaLabel={label('season')}
+              value={season}
+              onChange={setSeason}
+              align="start"
+              minMenuWidth={132}
+              triggerClassName={SELECT_CLASS}
+              options={SEASON_OPTIONS.map((value) => ({
+                value,
+                label: value === 'any' ? `${label('season')}：${label(value)}` : label(value),
+              }))}
+            />
+            <SelectDropdown
+              ariaLabel={label('time')}
+              value={time}
+              onChange={setTime}
+              align="start"
+              minMenuWidth={132}
+              triggerClassName={SELECT_CLASS}
+              options={TIME_OPTIONS.map((value) => ({
+                value,
+                label: value === 'any' ? `${label('time')}：${label(value)}` : label(value),
+              }))}
+            />
+            <SelectDropdown
+              ariaLabel={label('weather')}
+              value={weather}
+              onChange={setWeather}
+              align="start"
+              minMenuWidth={132}
+              triggerClassName={SELECT_CLASS}
+              options={WEATHER_OPTIONS.map((value) => ({
+                value,
+                label: value === 'any' ? `${label('weather')}：${label(value)}` : label(value),
+              }))}
+            />
+          </div>
+          {targetIds.length > 0 && (
+            <p className="text-xs text-text-muted">
+              {t('handbook.plannerTargetFilterSummary', {
+                visible: selectedTargets.length,
+                total: targetIds.length,
+                missing: matchedUnownedCount,
+              })}
+            </p>
+          )}
+        </div>
+
         {selectedTargets.length > 0 ? (
-          <div className="flex flex-wrap gap-2">
-            {selectedTargets.map((item) => (
-              <span
-                key={item.id}
-                className="inline-flex items-center gap-1.5 rounded-md border border-accent/45 bg-[var(--mp-selected-bg)] px-2.5 py-1 text-xs text-text-primary"
+          <div className="space-y-2.5">
+            {overflowTargetCount > 0 && (
+              <button
+                type="button"
+                aria-expanded={targetsExpanded}
+                onClick={() => setTargetsExpanded((expanded) => !expanded)}
+                className="text-xs font-medium text-accent hover:underline"
               >
-                <button
-                  type="button"
-                  onClick={() => onOpenCreature(item.id)}
-                  className="inline-flex items-center gap-1.5 text-left hover:underline"
-                >
-                  <HandbookItemIcon name={item.names['zh-CN']} size={20} />
-                  <span className="font-semibold">{handbookName(item.names, language)}</span>
-                  <span className="text-text-secondary">
-                    {label(item.kind)} · {label(item.habitat)}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onToggleTarget(item.id)}
-                  aria-label={`${t('handbook.removeTarget')} · ${handbookName(item.names, language)}`}
-                  className="rounded p-0.5 text-text-secondary hover:bg-bg-hover hover:text-text-primary"
-                >
-                  <X size={13} />
-                </button>
-              </span>
+                {targetsExpanded
+                  ? t('handbook.plannerCollapseTargets')
+                  : t('handbook.plannerExpandTargets', { count: overflowTargetCount })}
+              </button>
+            )}
+            {targetGroups.map((group) => (
+              <div key={group.region} className="space-y-1.5">
+                <p className="text-xs font-semibold text-text-secondary">
+                  {label(group.region)} · {group.items.length}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {(targetsExpanded ? group.items : group.items.slice(0, DEFAULT_TARGET_PREVIEW_PER_REGION)).map((item) => (
+                    <span
+                      key={item.id}
+                      className="inline-flex items-center gap-1.5 rounded-md border border-accent/45 bg-[var(--mp-selected-bg)] px-2.5 py-1 text-xs text-text-primary"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onOpenCreature(item.id)}
+                        className="inline-flex items-center gap-1.5 text-left hover:underline"
+                      >
+                        <HandbookItemIcon name={item.names['zh-CN']} size={20} />
+                        <span className="font-semibold">{handbookName(item.names, language)}</span>
+                        <span className="text-text-secondary">
+                          {label(item.kind)} · {label(item.habitat)}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onToggleTarget(item.id)}
+                        aria-label={`${t('handbook.removeTarget')} · ${handbookName(item.names, language)}`}
+                        className="rounded p-0.5 text-text-secondary hover:bg-bg-hover hover:text-text-primary"
+                      >
+                        <X size={13} />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              </div>
             ))}
+            {hiddenTargetCount > 0 && (
+              <p className="text-xs text-text-secondary">
+                {t('handbook.plannerFilteredOutTargets', { count: hiddenTargetCount })}
+              </p>
+            )}
           </div>
         ) : (
-          <p className="text-xs text-text-secondary">{t('handbook.plannerNoTargets')}</p>
+          <p className="text-xs text-text-secondary">
+            {targetIds.length > 0
+              ? t('handbook.plannerNoFilteredTargets', { count: hiddenTargetCount })
+              : t('handbook.plannerNoTargets')}
+          </p>
         )}
 
         <div className="flex flex-wrap gap-1.5">
@@ -240,52 +424,7 @@ export function CreaturePlannerPanel({
       </HandbookSection>
 
       <HandbookSection title={t('handbook.plannerOptionsTitle')}>
-        <HandbookChoice
-          value={area}
-          onChange={onAreaChange}
-          label={label('area')}
-          options={creatureAreaFilters.map((value) => ({
-            id: value,
-            label: value === 'all' ? label('allAreas') : label(value),
-          }))}
-        />
         <div className="flex flex-wrap items-center gap-2">
-          <SelectDropdown
-            ariaLabel={label('season')}
-            value={season}
-            onChange={setSeason}
-            align="start"
-            minMenuWidth={132}
-            triggerClassName={SELECT_CLASS}
-            options={SEASON_OPTIONS.map((value) => ({
-              value,
-              label: value === 'any' ? `${label('season')}：${label(value)}` : label(value),
-            }))}
-          />
-          <SelectDropdown
-            ariaLabel={label('time')}
-            value={time}
-            onChange={setTime}
-            align="start"
-            minMenuWidth={132}
-            triggerClassName={SELECT_CLASS}
-            options={TIME_OPTIONS.map((value) => ({
-              value,
-              label: value === 'any' ? `${label('time')}：${label(value)}` : label(value),
-            }))}
-          />
-          <SelectDropdown
-            ariaLabel={label('weather')}
-            value={weather}
-            onChange={setWeather}
-            align="start"
-            minMenuWidth={132}
-            triggerClassName={SELECT_CLASS}
-            options={WEATHER_OPTIONS.map((value) => ({
-              value,
-              label: value === 'any' ? `${label('weather')}：${label(value)}` : label(value),
-            }))}
-          />
           <SelectDropdown
             ariaLabel={t('handbook.companionScope')}
             value={companionScope}
@@ -380,7 +519,7 @@ export function CreaturePlannerPanel({
                     >
                       <dt className="text-text-secondary">{t('handbook.compareMetricTargets')}</dt>
                       <dd className="mt-0.5 font-semibold text-text-primary">
-                        {plan.coveredTargetIds.length}/{Math.max(targetIds.length, plan.coveredTargetIds.length)}
+                        {plan.coveredTargetIds.length}/{Math.max(matchedTargetIds.length, plan.coveredTargetIds.length)}
                       </dd>
                     </div>
                     <div

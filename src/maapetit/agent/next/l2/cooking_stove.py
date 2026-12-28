@@ -72,12 +72,14 @@ QUANTITY_STEP_DELAY = REPEAT_INTERVAL
 # 5 + 4, and the bar is read only within 1 to ``MAX_BATCH``, so from a reading at most 4 are
 # needed. A reading never decides more clicks than this.
 QUANTITY_MAX_CLICKS = 12
-QUANTITY_PASSES = 3  # runs of clicks in one ``set_quantity``, each read once after it
+QUANTITY_PASSES = 3  # runs of clicks in one ``set_quantity``
 MAX_BATCH = 5
 # Batch controls that may be on the cooking screen. A dish below 掌握 (proficiency 0 or 1) has
 # none: 开始烹饪 alone, and each cook makes 1 (seen 2026-12-19). Yellow pixels in the band above
 # the bar that make the count bubble there, though it may not read:
 COUNT_BUBBLE_MIN_AREA = 40
+COUNT_BUBBLE_READ_AREA = 120
+COUNT_BUBBLE_MAX_WIDTH = 90
 BAR_FILL_MIN = 0.3  # share of the track row that is the bar's yellow fill
 BAR_BUTTON_MIN = 0.35  # share of the − button's disc that is its bright face
 # The pale 可烹饪N份 bubble right above 开始烹饪, shown while a slot list is open (the bar hidden
@@ -203,8 +205,7 @@ class CookingStoveVision:
         return "cookable" if button.enabled else "unknown"
 
     def _count_bubble(self, observation: Observation, button: CookStartButton) -> tuple[int, int, int, int, int] | None:
-        """The largest yellow patch in the band above the bar, where the count bubble sits: its
-        box in the frame and its area. None when the band has no yellow."""
+        """Locate the bright yellow count bubble, retaining faint controls as evidence of a bar."""
         sx = observation.scales[0]
         cy = button.click_point[1]
         x0, x1 = hud_x(QUANTITY_BAR_LEFT_HUD_X, sx), hud_x(QUANTITY_BAR_RIGHT_HUD_X, sx)
@@ -213,13 +214,21 @@ class CookingStoveVision:
         if band.size == 0:
             return None
         hsv = cv2.cvtColor(band, cv2.COLOR_BGR2HSV)
-        yellow = ((hsv[..., 0] >= 15) & (hsv[..., 0] <= 35) & (hsv[..., 1] >= 90) & (hsv[..., 2] >= 170)).astype(np.uint8)
-        count, _, stats, _ = cv2.connectedComponentsWithStats(yellow)
-        if count <= 1:
-            return None
-        best = max(range(1, count), key=lambda i: stats[i, cv2.CC_STAT_AREA])
-        bx, by, bw, bh, area = (int(v) for v in stats[best, :5])
-        return x0 + bx, y0 + by, bw, bh, area
+        # At the low end of the slider the brown scenery can join the bubble to the left
+        # edge of the band. Prefer the saturated fill before admitting dimmer yellows.
+        bubble = None
+        hue = (hsv[..., 0] >= 15) & (hsv[..., 0] <= 35)
+        for saturation, value in ((120, 210), (90, 170)):
+            yellow = (hue & (hsv[..., 1] >= saturation) & (hsv[..., 2] >= value)).astype(np.uint8)
+            count, _, stats, _ = cv2.connectedComponentsWithStats(yellow)
+            if count <= 1:
+                continue
+            best = max(range(1, count), key=lambda i: stats[i, cv2.CC_STAT_AREA])
+            bx, by, bw, bh, area = (int(v) for v in stats[best, :5])
+            bubble = x0 + bx, y0 + by, bw, bh, area
+            if area >= COUNT_BUBBLE_READ_AREA and bw <= COUNT_BUBBLE_MAX_WIDTH:
+                break
+        return bubble
 
     def quantity(self, observation: Observation, button: CookStartButton) -> int | None:
         """The batch size in the bubble above the bar's knob, or None when it cannot be read.
@@ -229,7 +238,7 @@ class CookingStoveVision:
         if bubble is None:
             return None
         bx, by, bw, bh, area = bubble
-        if area < 120 or bw > 90:
+        if area < COUNT_BUBBLE_READ_AREA or bw > COUNT_BUBBLE_MAX_WIDTH:
             return None
         # Inside the bubble's outline (and above its pointer), which OCR otherwise reads as ⑤.
         inner = (bx + 6, by + 2, max(8, bw - 12), max(8, bh - 9))
@@ -488,11 +497,12 @@ class CookingStoveVision:
         """Bring the batch to ``target`` with − and +. Each pass works out the difference from the
         count the bubble reads, clicks − or + that many times in one run at one point
         (``click_repeat``, ``delay`` apart, aimed from the picture the count was read on), and
-        reads the bubble once after the run; one that fell short (a click the game dropped) is
+        reads the bubble after the run; one that fell short (a click the game dropped) is
         made up by the next pass, at most ``QUANTITY_PASSES`` in all. When the ingredients allow
-        fewer, it ends at the most they allow (+ that no longer moves the bar). While the bar
-        cannot be read, it walks down to 1 and then counts the steps up, a run each, reading
-        after each. ``count`` is what the bar finally shows, None when it could not be read: this
+        fewer, it ends at the most they allow (+ that no longer moves the bar). An unreadable
+        count gets a fresh look before any more input. Only an unreadable initial count can
+        start a blind walk down to 1 and back up, at most once in each direction.
+        ``count`` is what the bar finally shows, None when it could not be read: this
         only reports, the layer above decides whether that batch may be cooked.
 
         When ``observation`` shows no batch control at all (``Batch`` ``none``), nothing is
@@ -500,9 +510,6 @@ class CookingStoveVision:
 
         At most ``QUANTITY_MAX_CLICKS`` clicks in all; a stale run (nothing sent) is aimed again
         from a new picture, at most ``STALE_LOOKS`` times."""
-        sx = observation.scales[0]
-        cy = button.click_point[1]
-        minus, plus = (hud_x(QUANTITY_MINUS_HUD_X, sx), cy), (hud_x(QUANTITY_PLUS_HUD_X, sx), cy)
         target = max(1, min(MAX_BATCH, target))
         done = passes = 0
         looks = STALE_LOOKS
@@ -511,22 +518,40 @@ class CookingStoveVision:
         if first.state == "none":
             return Quantity(observation, button, 0, None, 1, "none")
         count = first.count
-        walked_down = False  # the blind walk's run of − went out whole
+        blind_steps = 0
         while passes < QUANTITY_PASSES and done < QUANTITY_MAX_CLICKS:
             self._check_stop()
             if current is None or not current.enabled or count == target:
                 break
+            if count is None:
+                self.wait(QUANTITY_CLICK_DELAY)
+                self._check_stop()
+                observation = self.observe()
+                warning = self.warning(observation)
+                if warning is not None:
+                    return Quantity(observation, None, done, warning)
+                current = self.button(observation)
+                if current is None or not current.enabled:
+                    break
+                seen = self.batch(observation, current)
+                if seen.state == "none":
+                    break  # the bar disappeared: let the caller recheck before cooking
+                count = seen.count
+                if count == target:
+                    break
+            sx, cy = observation.scales[0], current.click_point[1]
+            minus, plus = (hud_x(QUANTITY_MINUS_HUD_X, sx), cy), (hud_x(QUANTITY_PLUS_HUD_X, sx), cy)
             if count is not None:
                 point, times = (plus, target - count) if count < target else (minus, count - target)
                 if passes:
                     # The last run fell short (a click the game did not take): say so, for the pace.
                     self.log(f"数量条连点后显示 {count} 份，目标 {target} 份，补点第 {passes + 1} 轮。")
-            elif not walked_down:
+            elif not passes:
                 point, times = minus, MAX_BATCH
+            elif blind_steps:
+                point, times = plus, blind_steps
             else:
-                point, times = plus, target - 1
-                if times <= 0:
-                    break  # walked down to 1 for a target of 1 and still unreadable: nothing more to tell
+                break  # never repeat a run on the strength of a count from before that run
             times = min(times, QUANTITY_MAX_CLICKS - done)
             command = self._ops.click_repeat(*point, times=times, interval=delay, basis=observation)
             if command.stale:
@@ -537,8 +562,7 @@ class CookingStoveVision:
             else:
                 passes += 1
                 done += times  # an uncertain run counts whole: the clicks are bounded either way
-                if point == minus and count is None:
-                    walked_down = command.sent
+                blind_steps = target - 1 if count is None and point == minus and command.sent else 0
                 fresh = self._after_adjust(plus, 0.0)
             if fresh is None:
                 break
@@ -551,12 +575,7 @@ class CookingStoveVision:
                 break
             before, count = count, self.quantity(observation, current)
             if command.stale:
-                # Nothing went out: aim again from this picture (the button may have moved).
-                sx, cy = observation.scales[0], current.click_point[1]
-                minus, plus = (hud_x(QUANTITY_MINUS_HUD_X, sx), cy), (hud_x(QUANTITY_PLUS_HUD_X, sx), cy)
                 continue
-            if before is None and count is None and point == plus:
-                break  # walked the whole way and still unreadable: more blind clicks would tell nothing
             if command.sent and point == plus and before is not None and count == before and count < target:
                 break  # + no longer moves it: the ingredients allow no more
         return Quantity(observation, current, done, None, count, "read" if count is not None else "unread")

@@ -1,3 +1,4 @@
+import { TaskGameLanguageNotice } from '@/components/ui/GameLanguageNotice';
 import { FloatingScroll } from '@/components/ui/FloatingScroll';
 import { SearchInput } from '@/components/ui/SearchInput';
 import { DisclosureChevron } from '@/components/ui/Disclosure';
@@ -153,7 +154,10 @@ function TaskButton({
           </span>
         )}
         <Plus className={clsx('w-4 h-4 shrink-0', disabled ? 'text-text-muted' : 'text-accent')} />
-        <span className="min-w-0 flex-1 whitespace-normal [overflow-wrap:anywhere]">{label}</span>
+        <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
+          <span className="whitespace-normal [overflow-wrap:anywhere]">{label}</span>
+          <TaskGameLanguageNotice taskName={task.name} />
+        </span>
         {count > 0 && (
           <span
             className={clsx(
@@ -882,10 +886,9 @@ export function AddTaskPanel({ desktopMode = false, onDone }: AddTaskPanelProps 
       >
         <div className="flex items-center gap-2.5 min-w-0 flex-1">
           <TaskMedallion taskName={taskName} size="sm" dimmed={disabled} />
-          <span
-            className="text-reading font-medium text-text-primary min-w-0 truncate"
-          >
-            {label}
+          <span className="flex min-w-0 flex-col items-start gap-0.5">
+            <span className="max-w-full truncate text-reading font-medium text-text-primary">{label}</span>
+            <TaskGameLanguageNotice taskName={taskName} />
           </span>
           {isNew && !disabled && (
             <span className="px-1.5 py-0.5 text-micro font-semibold uppercase rounded-full bg-cta-bg text-cta-text shrink-0">

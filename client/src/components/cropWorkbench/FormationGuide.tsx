@@ -78,6 +78,7 @@ export function FormationGuide({ selectedCrop, selectedMutant, formationId, onSe
         {formations[formationId].map((cell, i) => (
           <div
             key={i}
+            data-mp-tooltip={cell === 'seed' || cell === 'king' ? t('cropWorkbench.cellPendingTip') : undefined}
             className={clsx(
               'aspect-square rounded-lg border flex items-center justify-center text-xs font-bold text-center px-1 text-text-primary',
               cell === 'empty' ? 'border-dashed border-border bg-bg-secondary/50 text-text-secondary'

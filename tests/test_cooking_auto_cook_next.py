@@ -247,6 +247,16 @@ class QuantityGuardTest(unittest.TestCase):
         self.assertEqual((quantity.count, quantity.state, ops.runs), (2, "read", [((QUANTITY_MINUS_HUD_X, 650), 3, 0.12)]))
         self.assertEqual(stove.quantity.call_count, 2)  # before the run and once after it
 
+    def test_a_missing_read_does_not_repeat_the_last_adjustment(self):
+        for counts, expected, plus in (([None, 2], 2, 0), ([None, None, 1, None, 2], 2, 1),
+                                       ([None, None, 1, None, None], None, 1)):
+            with self.subTest(counts=counts):
+                stove, ops = self.stove(counts)
+                button = SimpleNamespace(enabled=True, click_point=(1100, 650))
+                quantity = stove.set_quantity(ops.observe(), button, 2)
+                self.assertEqual(quantity.count, expected)
+                self.assertEqual(ops.clicks.count((QUANTITY_PLUS_HUD_X, 650)), plus)
+
     def test_runs_stop_after_three_passes_and_never_pass_twelve_clicks(self):
         from maapetit.agent.next.l2.cooking_stove import QUANTITY_MAX_CLICKS, QUANTITY_PASSES
         stove, ops = self.stove([5] * 10)  # − never lands
@@ -416,6 +426,12 @@ class PortionsTest(unittest.TestCase):
         self.assertEqual((run.rounds, run.portions, run.stop_reason), (3, 12, "portions_reached"))
         self.assertEqual(rt.cooked, [5, 5, 2])
         self.assertEqual([x for x, _ in rt.clicks].count(QUANTITY_MINUS_HUD_X), 3)
+
+    def test_two_portions_on_a_yellow_brown_background_need_no_adjustment(self):
+        rt = self.runtime(bar=2)
+        cv2.rectangle(rt.bubbled, (766, 620), (827, 640), (100, 151, 194), -1)
+        run = self.cook(rt, 2)
+        self.assertEqual((run.portions, rt.cooked, rt.adjustments()), (2, [2], []))
 
     def test_a_round_counts_what_the_bar_allows_and_the_next_cooks_the_rest(self):
         rt = self.runtime(bar=3, most=3)  # the ingredients allow 3 at a time

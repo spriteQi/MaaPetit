@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { GameLanguageNotice } from '@/components/ui/GameLanguageNotice';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import clsx from 'clsx';
 import {
@@ -37,7 +38,8 @@ import { Button } from '../ui/Button';
 
 /** `section`：从家具页或服饰页打开，默认只同步那一类 */
 export function AlbumControls({ section }: { section?: AlbumSectionKey }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const showLanguageNotice = i18n.language !== 'zh-CN';
   const [open, setOpen] = useState(false);
   const [memoryError, setMemoryError] = useState(false);
   const saved = open ? correctionCount() : 0;
@@ -84,6 +86,7 @@ export function AlbumControls({ section }: { section?: AlbumSectionKey }) {
   const summaryIsWarning = Boolean(
     pendingPlan || (summaryPlan && summaryPlan.totalMatched === 0 && missingCount > 0),
   );
+  const gameLanguageId = useId();
   const controlsLocked = busy || saving || !!pendingPlan;
 
   const triggerLabel = busy
@@ -96,29 +99,33 @@ export function AlbumControls({ section }: { section?: AlbumSectionKey }) {
 
   return (
     <>
-      <Button
-        variant={pendingPlan ? 'warning' : 'quiet'}
-        data-testid="album-sync-trigger"
-        className={clsx(busy && '!text-accent')}
-        tooltip={t('album.tip')}
-        ariaLabel={triggerLabel}
-        icon={
-          busy ? (
-            <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" />
-          ) : pendingPlan ? (
-            <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-          ) : (
-            <ScanLine className="w-3.5 h-3.5 shrink-0 text-accent" />
-          )
-        }
-        collapseLabel
-        onClick={() => {
-          presetAlbumSections(section);
-          setOpen(true);
-        }}
-      >
-        {triggerLabel}
-      </Button>
+      <div className="flex min-w-0 flex-wrap items-center gap-1">
+        <Button
+          variant={pendingPlan ? 'warning' : 'quiet'}
+          data-testid="album-sync-trigger"
+          className={clsx(busy && '!text-accent')}
+          tooltip={t('album.tip')}
+          ariaLabel={triggerLabel}
+          aria-describedby={showLanguageNotice ? gameLanguageId : undefined}
+          icon={
+            busy ? (
+              <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" />
+            ) : pendingPlan ? (
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+            ) : (
+              <ScanLine className="w-3.5 h-3.5 shrink-0 text-accent" />
+            )
+          }
+          collapseLabel
+          onClick={() => {
+            presetAlbumSections(section);
+            setOpen(true);
+          }}
+        >
+          {triggerLabel}
+        </Button>
+        <GameLanguageNotice evidence="required" id={gameLanguageId} />
+      </div>
 
       <DialogFrame
         open={open}
@@ -160,6 +167,7 @@ export function AlbumControls({ section }: { section?: AlbumSectionKey }) {
                 <button
                   type="button"
                   data-testid="album-sync-start"
+                  aria-describedby={showLanguageNotice ? gameLanguageId + '-instructions' : undefined}
                   className="mp-btn mp-btn-sm mp-btn-primary"
                   disabled={!sections.length || !!pendingPlan || saving}
                   onClick={() => void startAlbum()}
@@ -176,6 +184,12 @@ export function AlbumControls({ section }: { section?: AlbumSectionKey }) {
         }
       >
         <div className="space-y-4 text-xs text-text-primary">
+          {showLanguageNotice && (
+            <div className="space-y-1">
+              <GameLanguageNotice evidence="required" />
+              <p id={gameLanguageId + '-instructions'}>{t('common.albumGameLanguageInstructions')}</p>
+            </div>
+          )}
           <div className="space-y-1.5">
             <div className="font-medium text-text-secondary">{t('album.scopeLabel')}</div>
             <div className="flex flex-wrap gap-2">
