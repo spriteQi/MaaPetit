@@ -58,7 +58,7 @@ export function StarseaMap({
       <div
         role="group"
         aria-label={name}
-        className="relative flex flex-1 min-h-[260px] md:min-h-[380px] w-full items-center justify-center overflow-hidden rounded-lg border border-[#23375a] bg-[radial-gradient(ellipse_at_50%_45%,#1a2e55_0%,#0d1930_75%,#091224_100%)] p-2 md:p-4 select-none [container-type:size]"
+        className="mp-starsea-stage relative flex flex-1 min-h-[260px] md:min-h-[380px] w-full items-center justify-center overflow-hidden rounded-lg border p-2 md:p-4 select-none [container-type:size]"
       >
         {/* Single aspect-locked box shared by WebP base image + % pins so drawer open/close never shifts alignment */}
         <div
@@ -78,7 +78,7 @@ export function StarseaMap({
           {/* Station text marker */}
           <div
             style={{ left: `${optionB.station.xPct}%`, top: `${optionB.station.yPct}%` }}
-            className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#829bd3]/55 bg-[#152442]/80 px-2 py-0.5 text-xs font-medium text-[#e7edff] whitespace-nowrap"
+            className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full border border-[var(--mp-starsea-station-border)] bg-[var(--mp-starsea-station-bg)] px-2 py-0.5 text-xs font-medium text-[var(--mp-starsea-station-text)] whitespace-nowrap"
           >
             {stationLabel}
           </div>
@@ -100,7 +100,7 @@ export function StarseaMap({
                 onClick={() => onSelect(islet.id)}
                 style={{ left: `${coord.xPct}%`, top: `${coord.yPct}%` }}
                 className={clsx(
-                  'group absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-0.5 cursor-pointer outline-none transition-transform focus-visible:scale-110',
+                  'group absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-0.5 cursor-pointer outline-none transition-transform focus-visible:scale-110 focus-visible:ring-2 focus-visible:ring-accent rounded-full',
                   active ? 'z-20 scale-110' : lit ? 'z-15 scale-105' : 'z-10 hover:z-15 hover:scale-105',
                 )}
               >
@@ -108,10 +108,10 @@ export function StarseaMap({
                   className={clsx(
                     'relative grid h-9 w-9 place-items-center rounded-full border transition-all',
                     active
-                      ? 'border-[#ffe0a1] bg-[#584621]/90 ring-2 ring-[#ffe0a1]/70 shadow-lg'
+                      ? 'border-[var(--mp-starsea-active-accent)] bg-[var(--mp-starsea-active-bg)] ring-2 ring-[var(--mp-starsea-active-accent)]/70 shadow-lg'
                       : lit
-                        ? 'border-[#8af5cd] bg-[#163b3b]/90 ring-2 ring-[#8af5cd]/75 motion-safe:animate-pulse'
-                        : 'border-[#98b7e5]/70 bg-[#1a2e52]/85 group-hover:border-white',
+                        ? 'border-[var(--mp-starsea-lit-accent)] bg-[var(--mp-starsea-lit-bg)] ring-2 ring-[var(--mp-starsea-lit-accent)]/75 motion-safe:animate-pulse'
+                        : 'border-[var(--mp-starsea-pin-border)] bg-[var(--mp-starsea-pin-bg)] group-hover:border-white',
                   )}
                 >
                   <img
@@ -124,7 +124,7 @@ export function StarseaMap({
                   {isVisited && (
                     <span
                       aria-hidden="true"
-                      className="absolute -right-1 -top-1 grid h-4 w-4 place-items-center rounded-full bg-[#152847] border border-[#ffe0a1]/80 text-xs font-bold text-[#ffe0a1] leading-none"
+                      className="absolute -right-1 -top-1 grid h-4 w-4 place-items-center rounded-full bg-[var(--mp-starsea-bg-mid)] border border-[var(--mp-starsea-active-accent)]/80 text-xs font-bold text-[var(--mp-starsea-active-accent)] leading-none"
                     >
                       ✓
                     </span>
@@ -134,10 +134,10 @@ export function StarseaMap({
                   className={clsx(
                     'rounded-full px-1.5 py-0.5 text-xs font-medium leading-none whitespace-nowrap shadow-xs',
                     active
-                      ? 'bg-[#ffe0a1] text-[#1a1408] font-semibold'
+                      ? 'bg-[var(--mp-starsea-active-accent)] text-[var(--mp-starsea-active-ink)] font-semibold'
                       : lit
-                        ? 'bg-[#8af5cd] text-[#0b2520] font-semibold'
-                        : 'bg-[#0b152a]/85 text-[#f0f5ff] border border-[#3a5585]/50',
+                        ? 'bg-[var(--mp-starsea-lit-accent)] text-[var(--mp-starsea-lit-ink)] font-semibold'
+                        : 'bg-[var(--mp-starsea-pin-label-bg)] text-[var(--mp-starsea-pin-label-text)] border border-[var(--mp-starsea-pin-label-border)]',
                   )}
                 >
                   {isletName}

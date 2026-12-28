@@ -374,16 +374,71 @@ fn mxu_launch_action_fn(
 /// MXU_WEBHOOK 动作名称常量
 pub const MXU_WEBHOOK_ACTION: &str = "MXU_WEBHOOK_ACTION";
 
+const MXU_WEBHOOK_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+
 /// MXU_WEBHOOK custom action 回调函数
 /// 从 custom_action_param 中读取 url，执行 HTTP GET 请求
 fn mxu_webhook_action_fn(
-    _ctx: &maa_framework::context::Context,
+    ctx: &maa_framework::context::Context,
     args: &maa_framework::custom::ActionArgs,
 ) -> bool {
-    send_webhook(args.param)
+    send_webhook_with_stop(args.param, || is_tasker_stopping(ctx))
 }
 
+#[cfg(test)]
 fn send_webhook(param_str: &str) -> bool {
+    send_webhook_with_stop(param_str, || false)
+}
+
+async fn wait_for_webhook_stop(is_stopping: &impl Fn() -> bool) {
+    const STEP: std::time::Duration = std::time::Duration::from_millis(200);
+    loop {
+        if is_stopping() {
+            return;
+        }
+        tokio::time::sleep(STEP).await;
+    }
+}
+
+fn handle_webhook_outcome(outcome: Result<u16, maapetit_notification::QueueWebhookError>) -> bool {
+    use maapetit_notification::QueueWebhookError;
+    match outcome {
+        Ok(status) => {
+            info!("[MXU_WEBHOOK] Response status: {}", status);
+            true
+        }
+        Err(QueueWebhookError::InvalidUrl) => {
+            warn!("[MXU_WEBHOOK] Invalid or disallowed webhook URL");
+            false
+        }
+        Err(QueueWebhookError::PrivateDenied) => {
+            warn!("[MXU_WEBHOOK] Refusing private or local webhook destination");
+            false
+        }
+        Err(QueueWebhookError::ClientInit) => {
+            log::error!("[MXU_WEBHOOK] Failed to build HTTP client");
+            false
+        }
+        Err(QueueWebhookError::Timeout) => {
+            log::error!("[MXU_WEBHOOK] Request timed out");
+            false
+        }
+        Err(QueueWebhookError::Redirect(status)) => {
+            warn!("[MXU_WEBHOOK] Redirect response rejected: {}", status);
+            false
+        }
+        Err(QueueWebhookError::HttpStatus(status)) => {
+            warn!("[MXU_WEBHOOK] Non-success status code: {}", status);
+            false
+        }
+        Err(QueueWebhookError::RequestFailed) => {
+            log::error!("[MXU_WEBHOOK] Request failed");
+            false
+        }
+    }
+}
+
+fn send_webhook_with_stop(param_str: &str, is_stopping: impl Fn() -> bool) -> bool {
     let json: serde_json::Value = match serde_json::from_str(param_str) {
         Ok(v) => v,
         Err(_) => {
@@ -405,32 +460,38 @@ fn send_webhook(param_str: &str) -> bool {
         return false;
     }
 
+    if is_stopping() {
+        warn!("[MXU_WEBHOOK] Interrupted by stop request");
+        return false;
+    }
+
     info!("[MXU_WEBHOOK] Sending GET request");
 
-    let client = match reqwest::blocking::Client::builder()
-        .timeout(std::time::Duration::from_secs(10))
+    let runtime = match tokio::runtime::Builder::new_current_thread()
+        .enable_all()
         .build()
     {
-        Ok(c) => c,
+        Ok(rt) => rt,
         Err(_) => {
-            log::error!("[MXU_WEBHOOK] Failed to build HTTP client");
+            log::error!("[MXU_WEBHOOK] Failed to initialize async runtime");
             return false;
         }
     };
 
-    match client.get(&url).send() {
-        Ok(resp) => {
-            let status = resp.status();
-            info!("[MXU_WEBHOOK] Response status: {}", status);
-            if status.is_success() {
-                true
-            } else {
-                warn!("[MXU_WEBHOOK] Non-success status code: {}", status);
-                true // 仍然返回成功，只要请求发出去了
-            }
+    let outcome = runtime.block_on(async {
+        tokio::select! {
+            biased;
+            () = wait_for_webhook_stop(&is_stopping) => None,
+            result = maapetit_notification::send_queue_webhook_get(&url, MXU_WEBHOOK_TIMEOUT) => Some(result),
         }
-        Err(_) => {
-            log::error!("[MXU_WEBHOOK] Request failed");
+    });
+
+    // Dropping the runtime would wait for uncancellable blocking DNS work.
+    runtime.shutdown_background();
+    match outcome {
+        Some(result) => handle_webhook_outcome(result),
+        None => {
+            warn!("[MXU_WEBHOOK] Interrupted by stop request");
             false
         }
     }
@@ -484,7 +545,7 @@ fn send_notification(param_str: &str, show: impl FnOnce(&str, &str) -> bool) -> 
 
 #[test]
 fn queue_actions_keep_payload_out_of_logs() {
-    use std::io::{BufRead, BufReader, Write};
+    use maapetit_notification::QueueWebhookError;
     use std::sync::Mutex;
 
     struct Capture(Mutex<Vec<String>>);
@@ -539,26 +600,29 @@ fn queue_actions_keep_payload_out_of_logs() {
     }
     assert!(!send_webhook("private-marker-invalid"));
     assert!(!send_webhook(r#"{"url":"private-marker-invalid"}"#));
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let addr = listener.local_addr().unwrap();
-    let server = std::thread::spawn(move || {
-        let (mut stream, _) = listener.accept().unwrap();
-        let mut lines = BufReader::new(&stream).lines();
-        assert_eq!(
-            lines.next().unwrap().unwrap(),
-            "GET /private-marker-url HTTP/1.1"
-        );
-        assert!(lines.any(|line| line.unwrap().is_empty()));
-        stream
-            .write_all(b"HTTP/1.1 503 Busy\r\nContent-Length: 0\r\n\r\n")
-            .unwrap();
-    });
-    assert!(send_webhook(
-        &serde_json::json!({"url":format!("http://{addr}/private-marker-url")}).to_string()
+    assert!(!send_webhook(r#"{"url":"enc:v2:private-marker"}"#));
+    assert!(!send_webhook(
+        r#"{"url":"http://169.254.169.254/private-marker-meta"}"#
     ));
-    server.join().unwrap();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let addr = listener.local_addr().unwrap();
+    assert!(!send_webhook(
+        &serde_json::json!({"url": format!("http://{addr}/private-marker-url")}).to_string()
+    ));
+    assert_eq!(
+        listener.accept().unwrap_err().kind(),
+        std::io::ErrorKind::WouldBlock
+    );
+    assert!(!send_webhook_with_stop(
+        r#"{"url":"https://1.1.1.1/private-marker-stopped"}"#,
+        || true
+    ));
+    assert!(handle_webhook_outcome(Ok(200)));
+    assert!(!handle_webhook_outcome(Err(QueueWebhookError::Redirect(302))));
+    assert!(!handle_webhook_outcome(Err(QueueWebhookError::HttpStatus(503))));
     let logs = LOG.0.lock().unwrap().join("\n");
-    assert!(logs.contains("503") && logs.contains("Failed to send notification"));
+    assert!(logs.contains("503") && logs.contains("302") && logs.contains("Failed to send notification"));
     assert!(!logs.contains("private-marker"));
     println!("{CHILD_OK}");
 }

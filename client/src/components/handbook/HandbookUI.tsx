@@ -15,10 +15,8 @@ import { HandbookItemIcon } from './HandbookItemIcon';
 export type HandbookLayout = 'grid' | 'list';
 export type ProgressFilter = 'all' | 'missing' | 'owned';
 
-export const handbookControl =
-  'rounded-md border border-border bg-bg-elevated px-3 py-1.5 text-reading text-text-primary hover:border-border-strong transition-colors';
-export const handbookSelected =
-  'border-transparent! bg-[var(--mp-selected-bg)]! text-choice font-semibold';
+export const handbookControl = 'mp-btn mp-btn-sm';
+export const handbookSelected = 'mp-btn-selected text-choice';
 export const handbookGrid = 'grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4';
 
 export function WorkbenchBackPill({
@@ -170,7 +168,9 @@ export function HandbookModal({
   return (
     <ModalPortal>
       <div
-        className="fixed inset-0 z-[130] grid place-items-center bg-black/60 p-4 sm:p-6"
+        data-mp-blocking-modal="true"
+        className="fixed inset-x-0 bottom-0 top-[var(--mp-titlebar-height,0px)] z-[130] grid place-items-center p-4 sm:p-6"
+        style={{ backgroundColor: 'var(--color-backdrop, rgba(15, 23, 42, 0.36))' }}
         onMouseDown={(event) => {
           if (event.target === event.currentTarget) onClose();
         }}
@@ -182,7 +182,7 @@ export function HandbookModal({
           aria-modal="true"
           aria-labelledby={titleId}
           tabIndex={-1}
-          className="flex max-h-[92vh] w-full max-w-6xl min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-bg-secondary text-text-primary shadow-2xl"
+          className="mxu-overlay-surface flex max-h-[92vh] w-full max-w-6xl min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-bg-elevated text-text-primary shadow-[var(--mp-shadow-dialog)] outline-none"
         >
           <header className="flex items-center justify-between gap-3 border-b border-border p-4 sm:px-6">
             <div className="flex min-w-0 items-center gap-3">

@@ -10,6 +10,7 @@ island-replay = []
 [dependencies]
 maapetit-config.workspace = true
 maapetit-hdr.workspace = true
+maapetit-notification.workspace = true
 maapetit-platform.workspace = true
 maapetit-storage.workspace = true
 maapetit-telemetry.workspace = true
@@ -22,7 +23,6 @@ regex.workspace = true
 base64.workspace = true
 tokio-util = { version = "0.7", features = ["rt"] }
 tokio = { workspace = true, features = ["macros", "rt", "sync", "net", "rt-multi-thread", "time"] }
-reqwest = { workspace = true, features = ["blocking"] }
 libc.workspace = true
 semver.workspace = true
 notify-rust = "4"

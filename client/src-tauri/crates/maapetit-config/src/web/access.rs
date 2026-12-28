@@ -96,6 +96,18 @@ pub(super) fn unchanged(previous: &Value, incoming: &Value, project: Option<&Val
     protected_settings(previous, project) == protected_settings(incoming, project)
 }
 
+/// Non-loopback Web clients may keep or disable Bot query/control switches,
+/// never turn them on remotely.
+pub(super) fn bot_privileges_escalated(previous: &Value, incoming: &Value) -> bool {
+    let prev_delivery = &previous["settings"]["externalNotification"]["delivery"];
+    let next_delivery = &incoming["settings"]["externalNotification"]["delivery"];
+    let prev_commands = crate::bot_commands_enabled(prev_delivery);
+    let next_commands = crate::bot_commands_enabled(next_delivery);
+    let prev_control = prev_delivery["botControl"].as_bool().unwrap_or(false);
+    let next_control = next_delivery["botControl"].as_bool().unwrap_or(false);
+    (!prev_commands && next_commands) || (!prev_control && next_control)
+}
+
 fn protected_settings(config: &Value, project: Option<&Value>) -> Bindings {
     let mut bindings = std::collections::BTreeMap::new();
     record_channels(

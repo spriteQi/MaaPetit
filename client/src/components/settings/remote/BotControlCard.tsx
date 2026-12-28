@@ -6,6 +6,8 @@ import { SwitchButton } from '@/components/FormControls';
 import { HelpTip } from '@/components/ui/HelpTip';
 import { isTauri } from '@/utils/paths';
 
+import { isLocalManagementClient } from '@/utils/localManagement';
+
 export function BotControlCard() {
   const show = useSettingMatch();
   const { t } = useTranslation();
@@ -13,6 +15,9 @@ export function BotControlCard() {
   const setExternalNotificationDelivery = useAppStore(
     (state) => state.setExternalNotificationDelivery,
   );
+  const canEnableRemotely = isLocalManagementClient();
+  const commandsOn = delivery.botCommands === true;
+  const controlOn = delivery.botControl === true;
   return (
     <div className="mp-card" id="card-bot-control">
       <div className="mp-card-head flex-wrap">
@@ -25,6 +30,11 @@ export function BotControlCard() {
           {isTauri() ? t('notification.botRemoteBindLink') : t('settings.nav.notification')} →
         </button>
       </div>
+      {!canEnableRemotely && (
+        <div className="px-4 pt-3 text-xs text-text-muted">
+          {t('notification.botRemoteLocalOnlyHint')}
+        </div>
+      )}
       <div hidden={!show('notification.botRemoteCardTitle', 'notification.botCommands')} className="mp-set-row">
         <div className="mp-set-row-left">
           <div className="mp-set-row-label">
@@ -35,8 +45,12 @@ export function BotControlCard() {
         <div className="mp-set-row-right">
           <SwitchButton
             ariaLabel={t('notification.botCommands')}
-            value={delivery.botCommands === true}
-            onChange={(v) => setExternalNotificationDelivery({ botCommands: v })}
+            value={commandsOn}
+            onChange={(v) => {
+              if (v && !canEnableRemotely) return;
+              setExternalNotificationDelivery({ botCommands: v });
+            }}
+            disabled={!canEnableRemotely && !commandsOn}
           />
         </div>
       </div>
@@ -45,7 +59,7 @@ export function BotControlCard() {
           <div
             className={clsx(
               'mp-set-row-label',
-              delivery.botCommands !== true && '!text-text-muted',
+              !commandsOn && '!text-text-muted',
             )}
           >
             <span>{t('notification.botControl')}</span>
@@ -55,9 +69,12 @@ export function BotControlCard() {
         <div className="mp-set-row-right">
           <SwitchButton
             ariaLabel={t('notification.botControl')}
-            value={delivery.botControl === true}
-            onChange={(v) => setExternalNotificationDelivery({ botControl: v })}
-            disabled={delivery.botCommands !== true}
+            value={controlOn}
+            onChange={(v) => {
+              if (v && !canEnableRemotely) return;
+              setExternalNotificationDelivery({ botControl: v });
+            }}
+            disabled={!commandsOn || (!canEnableRemotely && !controlOn)}
           />
         </div>
       </div>

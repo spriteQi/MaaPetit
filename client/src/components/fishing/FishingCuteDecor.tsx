@@ -267,10 +267,10 @@ export function RarityStarPill({
         'inline-flex items-center gap-1 rounded-full font-semibold leading-none whitespace-nowrap shrink-0',
         compact ? 'h-5 px-1.5 text-caption' : 'h-[22px] px-2 text-xs',
         rarity === 'gold'
-          ? 'bg-amber-500/16 text-[#9a5508] ring-1 ring-amber-400/35 dark:bg-amber-400/18 dark:text-amber-200 dark:ring-amber-300/30'
+          ? 'bg-[var(--color-gold-bg)] text-[var(--color-gold-text)] ring-1 ring-[var(--color-gold-border)]'
           : rarity === 'purple'
-            ? 'bg-purple-500/15 text-[#6b21a8] ring-1 ring-purple-400/30 dark:bg-purple-400/18 dark:text-purple-200 dark:ring-purple-300/30'
-            : 'bg-sky-500/12 text-sky-700 ring-1 ring-sky-400/25 dark:bg-sky-400/14 dark:text-sky-200 dark:ring-sky-300/25',
+            ? 'bg-[var(--color-purple-bg)] text-[var(--color-purple-text)] ring-1 ring-[var(--color-purple-border)]'
+            : 'bg-[var(--mp-accent-soft)] text-accent ring-1 ring-[var(--mp-selected-border)]',
         className,
       )}
     >

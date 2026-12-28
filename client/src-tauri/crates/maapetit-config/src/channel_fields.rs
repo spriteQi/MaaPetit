@@ -80,8 +80,8 @@ pub(crate) fn validate(channel: &Value) -> Result<(), &'static str> {
     Ok(())
 }
 
-pub(crate) fn stored(channel: &Value) -> Option<Fields> {
-    Some(match channel["type"].as_str()? {
+pub(crate) fn stored_kind(kind: &str) -> Option<Fields> {
+    Some(match kind {
         "customWebhook" => Fields {
             primary: "url",
             replace_together: false,
@@ -109,6 +109,36 @@ pub(crate) fn stored(channel: &Value) -> Option<Fields> {
         },
         _ => return None,
     })
+}
+
+pub(crate) fn stored(channel: &Value) -> Option<Fields> {
+    stored_kind(channel["type"].as_str()?)
+}
+
+/// Positive allowlist of non-sensitive plaintext fields that may survive backup redaction.
+/// Identifiers (`appId`, `userOpenid`, `group`, `name`) and unknown channel fields are excluded.
+pub(crate) fn backup_allowed_plain(channel_type: &str, key: &str, value: &Value) -> bool {
+    match key {
+        "id" | "type" => value.is_string(),
+        "enabled" => value.is_boolean(),
+        "format" if channel_type == "qqBot" => {
+            matches!(value.as_str(), Some("plain" | "markdown"))
+        }
+        "level" if channel_type == "bark" => {
+            matches!(
+                value.as_str(),
+                Some("" | "active" | "timeSensitive" | "passive" | "critical")
+            )
+        }
+        _ => false,
+    }
+}
+
+/// Whether `key` is a known secret field for `channel_type` whose authenticated `enc:v2:`
+/// envelope may remain in local backups for same-machine rollback.
+pub(crate) fn backup_allowed_sealed(channel_type: &str, key: &str) -> bool {
+    stored_kind(channel_type)
+        .is_some_and(|fields| SECRET_FIELDS.contains(&key) && fields.editable.contains(&key))
 }
 
 #[cfg(test)]

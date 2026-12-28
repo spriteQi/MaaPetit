@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { useAppStore } from '@/stores/appStore';
 import { settleSubscription, type ChannelReply } from '@/notifications/receipts';
 import { trackWeixinDelivery } from '@/utils/weixinSession';
+import { loggers } from '@/utils/logger';
 
 interface SubscriptionNotification {
   token: string;
@@ -30,6 +31,14 @@ export function createSubscriptionService(ipc: typeof invoke) {
         }
         const { receipts, outcome } = settleSubscription(recipients, results);
         receipts.forEach(handleWeixinResult);
+        const failed = receipts.filter(
+          (item) => !item.success && !(item.type === 'clawbotLive' && item.safeErrorCode === 'weixin_candidate'),
+        );
+        if (failed.length > 0) {
+          const counts = { accepted: 0, failed: 0, partial: 0, unknown: 0, not_attempted: 0 };
+          for (const item of receipts) counts[item.status] += 1;
+          loggers.app.warn('notification_batch', counts);
+        }
         if (generation !== null) state.finishNotificationDispatch(generation, receipts, 'run');
         return { requestId, receipts, outcome } as const;
       },

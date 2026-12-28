@@ -16,7 +16,7 @@ use std::time::Duration;
 use serde::Deserialize;
 
 use super::submission::{
-    before_deadline, delivery_client, send_request, Deadline, Failure, Progress,
+    delivery_client, read_bounded, send_request, BoundedReadError, Deadline, Failure, Progress,
 };
 use super::{
     report_reqwest_error, DeliveryCode, DeliveryPhase, NotificationOperation, RequestStage,
@@ -124,31 +124,28 @@ pub(super) fn server_chan_max_confirms_acceptance(body: &[u8]) -> bool {
 // Do not rely on Content-Length. A chunked or inflated response must obey
 // the same bound, and each read shares the request's original deadline.
 async fn read_receipt(mut response: reqwest::Response, end: Deadline) -> Result<Vec<u8>, Failure> {
-    let mut body = Vec::new();
-    while let Some(chunk) = before_deadline(end, response.chunk())
-        .await?
-        .map_err(|error| {
-            report_reqwest_error(
-                NotificationOperation::ServerChanMax,
-                RequestStage::ResponseRead,
-                &error,
-                Some(response.status().as_u16()),
-            );
-            (
-                DeliveryCode::ResponseReadFailed,
-                "无法读取 Server酱 Max 响应".to_string(),
-            )
-        })?
-    {
-        if chunk.len() > RECEIPT_MAX_BYTES - body.len() {
-            return Err((
+    let status = response.status().as_u16();
+    read_bounded(&mut response, end, RECEIPT_MAX_BYTES)
+        .await
+        .map_err(|err| match err {
+            BoundedReadError::Timeout(failure) => failure,
+            BoundedReadError::Read(error) => {
+                report_reqwest_error(
+                    NotificationOperation::ServerChanMax,
+                    RequestStage::ResponseRead,
+                    &error,
+                    Some(status),
+                );
+                (
+                    DeliveryCode::ResponseReadFailed,
+                    "无法读取 Server酱 Max 响应".to_string(),
+                )
+            }
+            BoundedReadError::Oversized => (
                 DeliveryCode::ServerChanMaxUnconfirmed,
                 "Server酱 Max 响应过大，无法确认受理。".to_string(),
-            ));
-        }
-        body.extend_from_slice(&chunk);
-    }
-    Ok(body)
+            ),
+        })
 }
 
 /// 只返回白名单中的错误码，避免把服务端任意文本写入日志或用户提示。
@@ -254,6 +251,12 @@ impl ServerChanMaxDelivery<'_> {
             title = title.trim_start();
         }
         let total = parts.len();
+        if total > super::MAX_SEGMENTS_PER_MESSAGE {
+            return Err((
+                DeliveryCode::InvalidConfig,
+                "通知内容过长，分段数超过上限".to_string(),
+            ));
+        }
         let operation = NotificationOperation::ServerChanMax;
         let client = delivery_client(reqwest::Client::builder(), operation)?;
         for (offset, part) in parts.into_iter().enumerate() {

@@ -1,4 +1,5 @@
 import data from '@/data/handbook/starsea.json';
+import { marketItemName } from '@/components/aggregator/aggregatorLocale';
 import { matchesHandbookQuery, type HandbookNames } from './handbook';
 import { creatureById } from './handbookCreatures';
 
@@ -37,6 +38,65 @@ export function getIsletTiers(islet: Islet): readonly number[] {
 export const chestIsletIds: ReadonlySet<string> = new Set(
   islets.filter((islet) => islet.region && islet.id !== 'boardwalk-maze-luca').map((islet) => islet.id),
 );
+
+/**
+ * 各星屿丰饶宝箱内含的创想卡（按玩家整理资料）。
+ * 沐雪季中雪泉屿、松泉屿、雪原屿的丰饶宝箱不含创想卡（返回 null）。
+ */
+export const chestCardByIsletId: Readonly<Record<string, string>> = {
+  // 禾夏 H83 区（12 岛）
+  'lakebend-luca': '拾穗阳伞',
+  goldenfields: '拾穗麦草地板',
+  'ashen-ore': '拾穗方桌',
+  heartsea: '拾穗黄昏秋千',
+  'night-bamboo': '拾穗心形挂饰',
+  garlic: '拾穗麦草桶',
+  'campfire-tales': '拾穗麦草垛',
+  seaside: '拾穗黄昏墙纸',
+  'braided-streams': '拾穗长椅',
+  'sandy-haven': '拾穗路灯',
+  'wanderer-s-cabin': '拾穗椅',
+  'garden-shrub': '拾穗麦草围栏',
+  // 塔法 T31 区（12 岛）
+  oceangaze: '向日葵躺椅',
+  orevale: '向日葵水井',
+  'cacti-vating': '向日葵遮阳伞',
+  'fenced-yard-luca': '向日葵茶几',
+  cascade: '向日葵砖火炉',
+  claypot: '向日葵路灯',
+  harborside: '向日葵拱门',
+  'dragon-fruit-village': '向日葵花砖水池',
+  'bluehole-cliffs': '向日葵流水池',
+  'sunward-steps': '向日葵编织吊椅',
+  'night-market': '向日葵双耳陶罐',
+  'pot-garden': '向日葵彩绘陶罐',
+  // 沐雪季·禾夏 H84 区（8 岛含创想卡；雪泉/松泉/雪原无创想卡，雪栈无宝箱）
+  orewealth: '紫罗兰挂画',
+  berry: '黄小丽花挂画',
+  gardenwalk: '青风铃草挂画',
+  'windmill-cove': '白风铃草挂画',
+  lakeheart: '粉月季挂画',
+  'night-gardenia': '琉璃小灰蝶挂画',
+  nightmoor: '青带凤蝶挂画',
+  fjord: '报喜斑粉蝶挂画',
+};
+
+const CHEST_CARD_SEARCH_LOCALES = ['zh-TW', 'en-US', 'ja-JP', 'ko-KR', 'vi-VN'] as const;
+
+export function getIsletChestCard(isletId: string): string | null {
+  return chestCardByIsletId[isletId] ?? null;
+}
+
+export function getLocalizedIsletChestCard(isletId: string, language: string): string | null {
+  const card = chestCardByIsletId[isletId];
+  return card ? marketItemName(card, language) : null;
+}
+
+function getIsletChestCardSearchNames(isletId: string): string[] {
+  const card = chestCardByIsletId[isletId];
+  if (!card) return [];
+  return [card, ...CHEST_CARD_SEARCH_LOCALES.map((lang) => marketItemName(card, lang))];
+}
 
 export const isletById = new Map(islets.map((islet) => [islet.id, islet]));
 export const regions = data.regions;
@@ -80,7 +140,8 @@ export function filterIslets(region: string, query: string) {
   return islets.filter((islet) => (islet.region ?? 'encounter') === region && (
     matchesHandbookQuery(query, ...Object.values(islet.names)) ||
     getIsletCreatureIds(islet).some((id) => matchesHandbookQuery(query, ...Object.values(getCreatureReference(id).names ?? {}), `#${id}`)) ||
-    islet.specialties.some(({ itemId }) => matchesHandbookQuery(query, ...Object.values(starItems[itemId] ?? {})))
+    islet.specialties.some(({ itemId }) => matchesHandbookQuery(query, ...Object.values(starItems[itemId] ?? {}))) ||
+    (chestCardByIsletId[islet.id] ? matchesHandbookQuery(query, ...getIsletChestCardSearchNames(islet.id)) : false)
   ));
 }
 

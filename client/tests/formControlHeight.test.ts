@@ -9,6 +9,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { FileInput, HotkeyInput, NumberInput, TextInput } from '@/components/FormControls';
 import { OptionEditor } from '@/components/OptionEditor';
 import { Button } from '@/components/ui/Button';
+import { PageHeader } from '@/components/ui/PageFrame';
 import { SelectDropdown } from '@/components/ui/SelectDropdown';
 import { applyTheme } from '../src/themes';
 import cooking from '../../tasks/Cooking.json';
@@ -76,6 +77,13 @@ it.runIf(browser)('measures the built CSS across themes, states and zoom levels'
   );
   expect(styles.length).toBeGreaterThan(0);
   const markup = controls('normal') + controls('disabled') + controls('error');
+  const headers = [['Community market', 304], ['料理食谱', 194]].map(([title, width]) =>
+    renderToStaticMarkup(h('div', { style: { width }, className: 'has-background-image' }, h(PageHeader, {
+      title: String(title),
+      navigation: h('button', { 'aria-haspopup': 'menu' }, 'More'),
+      actions: h('button', { style: { width: 85 } }, 'Action'),
+    }))),
+  ).join('');
   const themes = (['light', 'dark'] as const).map(mode => {
     const variables: Record<string, string> = {};
     const style = { setProperty: (key: string, value: string) => { variables[key] = value; } };
@@ -87,7 +95,7 @@ it.runIf(browser)('measures the built CSS across themes, states and zoom levels'
   try {
     const page = join(dir, 'controls.html');
     writeFileSync(page, `<!doctype html><html lang="en"><meta charset="utf-8">
-      <style>${styles.join('\n')} section { width: 420px; }</style><body>${markup}
+      <style>${styles.join('\n')} section { width: 420px; }</style><body>${markup}${headers}
       <script type="module">
       const root = document.documentElement;
       const failures = [];
@@ -97,6 +105,19 @@ it.runIf(browser)('measures the built CSS across themes, states and zoom levels'
         root.className = mode;
         root.style.colorScheme = mode;
         for (const [key, value] of Object.entries(variables)) root.style.setProperty(key, value);
+        root.style.zoom = 1;
+        for (const header of document.querySelectorAll('.mp-page-header')) {
+          const nav = header.querySelector('.mp-page-header-nav').getBoundingClientRect();
+          const button = header.querySelector('[aria-haspopup=menu]').getBoundingClientRect();
+          if (nav.width < 44 || button.left < nav.left || button.right > nav.right || header.scrollWidth > header.clientWidth)
+            failures.push([mode, 'clipped navigation', header.ariaLabel]);
+          const reference = document.createElement('div');
+          reference.style.background = 'var(--color-bg-elevated)';
+          header.append(reference);
+          if (getComputedStyle(header).backgroundColor !== getComputedStyle(reference).backgroundColor)
+            failures.push([mode, 'transparent header']);
+          reference.remove();
+        }
         for (const zoom of [1, 1.25, 1.5, 1.75]) {
           root.style.zoom = zoom;
           for (const section of document.querySelectorAll('section')) {
@@ -105,7 +126,7 @@ it.runIf(browser)('measures the built CSS across themes, states and zoom levels'
               .filter(el => !el.closest('aside'));
             const heights = fields.map(el => el.getBoundingClientRect().height);
             if (fields.length !== 9 || Math.max(...heights) - Math.min(...heights) > 1 ||
-                Math.abs(heights[0] - 36 * zoom) > 1) failures.push([context, heights]);
+                Math.abs(heights[0] - 34 * zoom) > 1) failures.push([context, heights]);
             for (const el of fields) {
               const rect = el.getBoundingClientRect();
               if (!el.disabled) {
@@ -125,7 +146,7 @@ it.runIf(browser)('measures the built CSS across themes, states and zoom levels'
                 section.querySelector('input').getBoundingClientRect().bottom || alert.scrollWidth > alert.clientWidth))
               failures.push([context, 'error message']);
             for (const el of section.querySelectorAll('aside input, aside button')) {
-              if (Math.abs(el.getBoundingClientRect().height - 32 * zoom) > 1) failures.push([context, 'compact']);
+              if (Math.abs(el.getBoundingClientRect().height - 30 * zoom) > 1) failures.push([context, 'compact']);
             }
             if (section.querySelector('textarea').getBoundingClientRect().height <= heights[0])
               failures.push([context, 'multiline']);

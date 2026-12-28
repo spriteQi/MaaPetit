@@ -5,6 +5,8 @@
 
 use std::sync::Arc;
 
+use chrono::{DateTime, Utc};
+use maapetit_account::{read_today_fishing_summary, TodayFishingSummary};
 use maapetit_config::AppConfigState;
 use maapetit_maa::{self as maa, MaaState};
 use serde_json::{json, Value};
@@ -182,36 +184,47 @@ pub fn keyboard(config: &AppConfigState) -> Value {
     let allow_control = super::channel::control_enabled(config);
     let list = instances(config);
     let mut rows = Vec::new();
-    if allow_control {
-        let mut row_buttons = Vec::new();
-        for index in 0..list.len().min(6) {
-            row_buttons.push(button(
-                lang,
-                &lang.button_start(index + 1),
-                &format!("/开始自动流 {}", index + 1),
-            ));
-        }
-        for chunk in row_buttons.chunks(3) {
+    let count = list.len().min(6);
+    if allow_control && count > 0 {
+        let start_buttons: Vec<_> = (0..count)
+            .map(|index| {
+                button(
+                    lang,
+                    &lang.button_start(index + 1),
+                    &format!("/开始自动流 {}", index + 1),
+                )
+            })
+            .collect();
+        for chunk in start_buttons.chunks(3) {
             rows.push(json!({"buttons": chunk}));
         }
-        if !rows.is_empty() {
-            rows.push(json!({"buttons": [
-                button(lang, lang.button_stop(), "/停止自动流"),
-                button(lang, lang.button_status(), "/状态"),
-                button(lang, lang.button_menu(), "/菜单"),
-            ]}));
-        } else {
-            rows.push(json!({"buttons": [
-                button(lang, lang.button_status(), "/状态"),
-                button(lang, lang.button_menu(), "/菜单"),
-            ]}));
+        let stop_buttons: Vec<_> = (0..count)
+            .map(|index| {
+                button(
+                    lang,
+                    &lang.button_stop_index(index + 1),
+                    &format!("/停止自动流 {}", index + 1),
+                )
+            })
+            .collect();
+        for chunk in stop_buttons.chunks(3) {
+            rows.push(json!({"buttons": chunk}));
         }
-    } else {
-        rows.push(json!({"buttons": [
-            button(lang, lang.button_status(), "/状态"),
-            button(lang, lang.button_menu(), "/菜单"),
-        ]}));
+        // QQ keyboards allow at most 5 rows; pack query + stats on one row when 4..=6 flows use 4 control rows.
+        if count > 3 {
+            rows.push(json!({"buttons": [
+                button(lang, lang.button_status(), "/状态"),
+                button(lang, lang.button_menu(), "/菜单"),
+                button(lang, lang.button_progress(), "/钓鱼进度"),
+                button(lang, lang.button_summary(), "/钓鱼小结"),
+            ]}));
+            return Value::Array(rows);
+        }
     }
+    rows.push(json!({"buttons": [
+        button(lang, lang.button_status(), "/状态"),
+        button(lang, lang.button_menu(), "/菜单"),
+    ]}));
     rows.push(json!({"buttons": [
         button(lang, lang.button_progress(), "/钓鱼进度"),
         button(lang, lang.button_summary(), "/钓鱼小结"),
@@ -248,7 +261,28 @@ fn menu_text(config: &AppConfigState, maa_state: &MaaState, lang: Lang) -> Strin
     lines.join("\n")
 }
 
-fn status_text(config: &AppConfigState, maa_state: &MaaState, lang: Lang) -> String {
+fn current_game_day(config: &AppConfigState, now: DateTime<Utc>) -> String {
+    let snapshot = config.snapshot();
+    maapetit_game_time::game_day(now, Some(maapetit_config::game_server(&snapshot.value)))
+}
+
+fn format_today_fishing_line(summary: TodayFishingSummary, lang: Lang) -> String {
+    match summary {
+        TodayFishingSummary::Count(count) => lang.status_today_fishing_count(count),
+        TodayFishingSummary::NoRecords | TodayFishingSummary::NoAccount => {
+            lang.status_today_fishing_none().to_string()
+        }
+        TodayFishingSummary::MultipleAccounts => lang.status_today_fishing_multiple().to_string(),
+        TodayFishingSummary::Unavailable => lang.status_today_fishing_unavailable().to_string(),
+    }
+}
+
+fn status_text_at(
+    config: &AppConfigState,
+    maa_state: &MaaState,
+    lang: Lang,
+    now: DateTime<Utc>,
+) -> String {
     let mut lines = vec![lang.status_header().to_string()];
     for (index, (id, name)) in instances(config).iter().enumerate() {
         lines.push(format!(
@@ -258,7 +292,15 @@ fn status_text(config: &AppConfigState, maa_state: &MaaState, lang: Lang) -> Str
             running_label(maa_state, id, lang)
         ));
     }
+    let today = current_game_day(config, now);
+    let summary = read_today_fishing_summary(config.data(), None, &today);
+    lines.push(String::new());
+    lines.push(format_today_fishing_line(summary, lang));
     lines.join("\n")
+}
+
+fn status_text(config: &AppConfigState, maa_state: &MaaState, lang: Lang) -> String {
+    status_text_at(config, maa_state, lang, Utc::now())
 }
 
 /// Be conservative when the controller or project is missing: a permission
@@ -287,22 +329,82 @@ fn needs_admin(config: &AppConfigState, instance_id: &str) -> bool {
     controller["permission_required"] == true
 }
 
-fn stop_instance(arg: &str, config: &AppConfigState, maa_state: &MaaState, lang: Lang) -> String {
+fn denial_text(denial: Denial, lang: Lang) -> String {
+    match denial {
+        Denial::ControlDisabled => lang.control_disabled(),
+        _ => lang.authorization_changed(),
+    }
+    .into()
+}
+
+enum ActiveRunLookup {
+    ReadFailed,
+    Uninitialized,
+    Idle,
+    Running(String),
+}
+
+fn lookup_active_run(maa_state: &MaaState, id: &str) -> ActiveRunLookup {
+    let Ok(states) = maa::get_all_states(maa_state) else {
+        return ActiveRunLookup::ReadFailed;
+    };
+    let Some(state) = states.instances.get(id) else {
+        return ActiveRunLookup::Uninitialized;
+    };
+    match &state.active_run {
+        Some(active) => ActiveRunLookup::Running(active.id.clone()),
+        None => ActiveRunLookup::Idle,
+    }
+}
+
+fn stop_instance(
+    arg: &str,
+    config: &AppConfigState,
+    maa_state: &MaaState,
+    lang: Lang,
+    authorize_control: &impl Fn() -> Result<(), Denial>,
+) -> String {
+    stop_instance_with(
+        arg,
+        config,
+        lang,
+        authorize_control,
+        |id| lookup_active_run(maa_state, id),
+        |id, run_id| maa::stop_task(maa_state, id, run_id).map(|_| ()),
+    )
+}
+
+fn stop_instance_with(
+    arg: &str,
+    config: &AppConfigState,
+    lang: Lang,
+    authorize_control: &impl Fn() -> Result<(), Denial>,
+    lookup_active: impl FnOnce(&str) -> ActiveRunLookup,
+    stop_fn: impl FnOnce(&str, &str) -> Result<(), String>,
+) -> String {
+    let revision = config.snapshot().revision;
     let (id, name) = match pick_instance(config, arg, lang) {
         Ok(found) => found,
         Err(error) => return format!("❌ {error}"),
     };
-    let Ok(states) = maa::get_all_states(maa_state) else {
-        return lang.read_state_failed().to_string();
+    let run_id = match lookup_active(&id) {
+        ActiveRunLookup::ReadFailed => return lang.read_state_failed().to_string(),
+        ActiveRunLookup::Uninitialized => return lang.instance_not_initialized(&name),
+        ActiveRunLookup::Idle => return lang.not_running(&name),
+        ActiveRunLookup::Running(run_id) => run_id,
     };
-    let Some(state) = states.instances.get(&id) else {
-        return lang.instance_not_initialized(&name);
-    };
-    let Some(active) = &state.active_run else {
-        return lang.not_running(&name);
-    };
-    match maa::stop_task(maa_state, &id, &active.id) {
-        Ok(_) => lang.stop_sent(&name),
+    // Recheck authorization and instance existence right before issuing stop,
+    // mirroring the start path's revalidation window.
+    if let Err(denial) = authorize_control() {
+        return denial_text(denial, lang);
+    }
+    if config.snapshot().revision != revision
+        && !instances(config).iter().any(|(cur_id, _)| cur_id == &id)
+    {
+        return format!("❌ {}", lang.instance_not_found(&name));
+    }
+    match stop_fn(&id, &run_id) {
+        Ok(()) => lang.stop_sent(&name),
         Err(error) => {
             note(&format!("stop command failed: {error}"));
             lang.stop_failed(&name)
@@ -316,18 +418,17 @@ pub(super) fn plan(
     content: &str,
     config: &Arc<AppConfigState>,
     maa_state: &Arc<MaaState>,
-    authorize_control: impl FnOnce() -> Result<(), Denial>,
+    authorize_control: impl Fn() -> Result<(), Denial>,
 ) -> CommandAction {
     let lang = Lang::from_config(config);
     let (name, arg) = split_command(content);
     let command = parse_name(&name);
     if matches!(command, Command::Start | Command::Stop) {
         if let Err(denial) = authorize_control() {
-            let text = match denial {
-                Denial::ControlDisabled => lang.control_disabled(),
-                _ => lang.authorization_changed(),
+            return CommandAction::Reply {
+                text: denial_text(denial, lang),
+                keyboard: false,
             };
-            return CommandAction::Reply { text: text.into(), keyboard: false };
         }
     }
     match command {
@@ -361,7 +462,7 @@ pub(super) fn plan(
             }
         },
         Command::Stop => CommandAction::Reply {
-            text: stop_instance(&arg, config, maa_state, lang),
+            text: stop_instance(&arg, config, maa_state, lang, &authorize_control),
             keyboard: false,
         },
         Command::StatsProgress => CommandAction::Stats(StatsKind::Progress),
@@ -562,5 +663,214 @@ mod tests {
         assert!(!kb.contains("/停止自动流"), "{kb}");
         assert!(kb.contains("/钓鱼小结"), "{kb}");
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn status_text_includes_today_fishing_count_empty_and_error_states() {
+        use chrono::TimeZone;
+
+        let dir = tempfile::tempdir().unwrap();
+        let store = Arc::new(AppConfigState::open(dir.path(), dir.path()));
+        store
+            .save_config(
+                0,
+                json!({
+                    "version": "1.0",
+                    "instances": [{"id": "inst-1", "name": "日常钓鱼"}],
+                    "settings": {
+                        "language": "zh-CN",
+                        "gameServer": "cn",
+                        "externalNotification": {
+                            "delivery": {"enable": true, "botCommands": true},
+                            "configs": []
+                        }
+                    }
+                }),
+            )
+            .unwrap();
+        let maa_state = Arc::new(MaaState::default());
+        // 2026-12-16 04:00 UTC == 2026-12-16 12:00 UTC+8 -> game day 2026-12-16
+        let now = Utc.with_ymd_and_hms(2026, 12, 16, 4, 0, 0).unwrap();
+
+        // 1. No account / no records yet
+        let empty_zh = status_text_at(&store, &maa_state, Lang::ZhCn, now);
+        assert!(empty_zh.contains("今日钓鱼：暂无记录"), "{empty_zh}");
+        let empty_en = status_text_at(&store, &maa_state, Lang::En, now);
+        assert!(empty_en.contains("Today's fishing: no records yet"), "{empty_en}");
+
+        // 2. Single account with today's catches across two sessions (and yesterday ignored)
+        let uid = "100000001";
+        let ledger_path = dir.path().join("config/fishing_stats/CN").join(format!("{uid}.json"));
+        std::fs::create_dir_all(ledger_path.parent().unwrap()).unwrap();
+        std::fs::write(
+            &ledger_path,
+            json!({
+                "schema_version": 1,
+                "scope": "fishing_stats",
+                "account_key": format!("CN:{uid}"),
+                "days": {
+                    "2026-12-15": {"sessions": [{"catches": 99}]},
+                    "2026-12-16": {"sessions": [{"catches": 12}, {"catches": 7}]}
+                }
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let with_count = status_text_at(&store, &maa_state, Lang::ZhCn, now);
+        assert!(with_count.contains("今日钓鱼：19 条"), "{with_count}");
+        let with_count_ja = status_text_at(&store, &maa_state, Lang::Ja, now);
+        assert!(with_count_ja.contains("本日の釣果：19 匹"), "{with_count_ja}");
+
+        // 3. Before 06:00 server time (2026-12-15 21:00 UTC == 2026-12-16 05:00 UTC+8 -> game day 2026-12-15)
+        let before_reset = Utc.with_ymd_and_hms(2026, 12, 15, 21, 0, 0).unwrap();
+        let prev_day = status_text_at(&store, &maa_state, Lang::ZhCn, before_reset);
+        assert!(prev_day.contains("今日钓鱼：99 条"), "{prev_day}");
+
+        // 4. Corrupt ledger -> read failure wording (distinct from no records)
+        std::fs::write(&ledger_path, "{broken-json").unwrap();
+        let failed = status_text_at(&store, &maa_state, Lang::ZhCn, now);
+        assert!(failed.contains("今日钓鱼：读取失败"), "{failed}");
+
+        // 5. Multiple accounts without active selection -> multiple accounts hint
+        std::fs::write(
+            &ledger_path,
+            json!({"schema_version": 1, "account_key": format!("CN:{uid}"), "days": {}}).to_string(),
+        )
+        .unwrap();
+        let uid2 = "100000002";
+        std::fs::write(
+            dir.path().join("config/fishing_stats/CN").join(format!("{uid2}.json")),
+            json!({"schema_version": 1, "account_key": format!("CN:{uid2}"), "days": {}}).to_string(),
+        )
+        .unwrap();
+        let multi = status_text_at(&store, &maa_state, Lang::ZhCn, now);
+        assert!(multi.contains("存在多个账号"), "{multi}");
+    }
+
+    #[test]
+    fn keyboard_numbers_stop_buttons_per_instance_within_five_rows() {
+        for count in [1usize, 2, 6] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = AppConfigState::open(dir.path(), dir.path());
+            let instances: Vec<_> = (1..=count)
+                .map(|idx| json!({"id": format!("inst-{idx}"), "name": format!("Flow {idx}")}))
+                .collect();
+            store
+                .save_config(
+                    0,
+                    json!({
+                        "version": "1.0",
+                        "instances": instances,
+                        "settings": {
+                            "language": "zh-CN",
+                            "externalNotification": {
+                                "delivery": {"botCommands": true, "botControl": true},
+                                "configs": []
+                            }
+                        }
+                    }),
+                )
+                .unwrap();
+            let kb = keyboard(&store);
+            let rows = kb.as_array().unwrap();
+            assert!(rows.len() <= 5, "count={count} rows={}", rows.len());
+            let buttons: Vec<_> = rows
+                .iter()
+                .flat_map(|row| row["buttons"].as_array().unwrap().iter())
+                .collect();
+            for idx in 1..=count {
+                let start_cmd = format!("/开始自动流 {idx}");
+                let stop_cmd = format!("/停止自动流 {idx}");
+                assert!(
+                    buttons.iter().any(|b| b["action"]["data"] == start_cmd),
+                    "missing {start_cmd}"
+                );
+                assert!(
+                    buttons.iter().any(|b| b["action"]["data"] == stop_cmd),
+                    "missing {stop_cmd}"
+                );
+            }
+            // No unnumbered bare stop button that could stop an unintended flow.
+            assert!(
+                !buttons.iter().any(|b| b["action"]["data"] == "/停止自动流"),
+                "unexpected unnumbered stop button"
+            );
+        }
+    }
+
+    #[test]
+    fn stop_rechecks_control_authorization_before_calling_stop_task() {
+        use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+        let dir = tempfile::tempdir().unwrap();
+        let store = Arc::new(AppConfigState::open(dir.path(), dir.path()));
+        store
+            .save_config(
+                0,
+                json!({
+                    "version": "1.0",
+                    "instances": [
+                        {"id": "inst-1", "name": "Flow 1"},
+                        {"id": "inst-2", "name": "Flow 2"}
+                    ],
+                    "settings": {
+                        "language": "en-US",
+                        "externalNotification": {
+                            "delivery": {"botCommands": true, "botControl": true},
+                            "configs": []
+                        }
+                    }
+                }),
+            )
+            .unwrap();
+
+        // Simulate revocation happening between initial plan check and stop execution.
+        let calls = AtomicUsize::new(0);
+        let stopped = AtomicBool::new(false);
+        let auth = || {
+            if calls.fetch_add(1, Ordering::SeqCst) == 0 {
+                Ok(())
+            } else {
+                Err(Denial::ControlDisabled)
+            }
+        };
+        // First call succeeds (plan entry check), second call fails (pre-stop recheck).
+        assert!(auth().is_ok());
+        let reply = stop_instance_with(
+            "2",
+            &store,
+            Lang::En,
+            &auth,
+            |id| {
+                assert_eq!(id, "inst-2");
+                ActiveRunLookup::Running("run-42".into())
+            },
+            |_, _| {
+                stopped.store(true, Ordering::SeqCst);
+                Ok(())
+            },
+        );
+        assert!(!stopped.load(Ordering::SeqCst), "revoked stop must not run");
+        assert_eq!(reply, Lang::En.control_disabled());
+
+        // When still authorized, numbered stop targets the exact requested instance.
+        let mut stopped_target = None;
+        let ok_auth = || Ok(());
+        let reply = stop_instance_with(
+            "2",
+            &store,
+            Lang::En,
+            &ok_auth,
+            |_| ActiveRunLookup::Running("run-42".into()),
+            |id, run| {
+                stopped_target = Some((id.to_owned(), run.to_owned()));
+                Ok(())
+            },
+        );
+        assert_eq!(
+            stopped_target,
+            Some(("inst-2".to_owned(), "run-42".to_owned()))
+        );
+        assert_eq!(reply, Lang::En.stop_sent("Flow 2"));
     }
 }

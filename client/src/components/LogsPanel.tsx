@@ -360,7 +360,7 @@ export function LogsPanel({
       className={clsx(
         'flex flex-col overflow-hidden',
         drawerMode
-          ? 'relative shrink-0 max-md:border-t max-md:border-border bg-[var(--mp-log-bg)]'
+          ? 'mp-island-logs relative shrink-0 max-md:border-t max-md:border-border bg-[var(--mp-log-bg)]'
           : 'bg-bg-secondary rounded-lg ring-1 ring-inset ring-border',
         !drawerMode &&
           (instanceId ? 'h-full min-h-0' : isMobile ? 'h-[calc(100dvh-3rem)]' : 'flex-1 min-h-50'),
@@ -371,7 +371,8 @@ export function LogsPanel({
       {drawerMode ? (
         <div
           className={clsx(
-            'h-10 flex items-center justify-between gap-3 shrink-0 select-none',
+            'h-10 flex items-center justify-between gap-3 shrink-0 select-none bg-bg-elevated',
+            drawerOpen && 'border-b border-border',
             isMobile ? 'px-3' : 'mp-flow-logs-head pl-[var(--mp-page-gutter)] pr-4',
           )}
         >

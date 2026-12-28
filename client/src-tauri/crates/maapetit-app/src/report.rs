@@ -706,6 +706,12 @@ impl Text {
                 }
                 FishingStop::TimeLimit { minutes } if self.zh => format!("已达到 {minutes} 分钟"),
                 FishingStop::TimeLimit { minutes } => format!("Time limit reached ({minutes} min)"),
+                FishingStop::NoCatch { minutes } if self.zh => {
+                    format!("连续 {minutes} 分钟未有鱼获")
+                }
+                FishingStop::NoCatch { minutes } => {
+                    format!("No catch for {minutes} consecutive min")
+                }
             };
             let line = format!("{} · {reason}", self.get("停止原因", "Stop reason"));
             details.push((line.clone(), format!("⏹️ {}", esc(&line))));
@@ -1289,5 +1295,58 @@ mod tests {
             compact_qq.unwrap(),
             "**⚠️ Start failed** · Scheduled\n\n> 12-16 23:55\n\nRegards, MaaPetit"
         );
+    }
+
+    #[test]
+    fn no_catch_stop_reason_renders_in_zh_and_en_reports() {
+        let dir = tempfile::tempdir().unwrap();
+        let fishing_root = dir.path().join("config").join("fishing_stats");
+        let fishing_dir = fishing_root.join("CN");
+        std::fs::create_dir_all(&fishing_dir).unwrap();
+        std::fs::write(fishing_root.join("store.lock"), []).unwrap();
+        let journal = serde_json::json!({
+            "schema_version": 1,
+            "account_key": "CN:1",
+            "days": {
+                "2026-12-16": {
+                    "sessions": [{
+                        "session_id": "nc-1",
+                        "status": "completed",
+                        "mode": "coastal",
+                        "started_at": "2026-12-16T01:00:00Z",
+                        "ended_at": "2026-12-16T01:05:00Z",
+                        "casts": 6,
+                        "catches": 0,
+                        "reason_code": "no_catch",
+                        "reason_value": 5,
+                        "stop_reason": "连续 5 分钟未有鱼获",
+                        "meta": {"maa_run_id": "run-nc", "maa_task_id": 1}
+                    }]
+                }
+            }
+        });
+        std::fs::write(fishing_dir.join("1.json"), journal.to_string()).unwrap();
+
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let stats = rt
+            .block_on(maapetit_account::fishing_report_stats(
+                dir.path(),
+                "run-nc",
+                &[1],
+                None,
+            ))
+            .unwrap();
+        let start = Utc
+            .with_ymd_and_hms(2026, 12, 16, 1, 0, 0)
+            .unwrap()
+            .timestamp_millis();
+        let end = start + 300_000;
+        let report = RunReport::new(ReportOutcome::Completed, Trigger::Manual, start, end);
+
+        let (_, zh_body) = report.render(&Utc, Some("zh-CN"), true, true, Some(&stats));
+        assert!(zh_body.contains("停止原因 · 连续 5 分钟未有鱼获"));
+
+        let (_, en_body) = report.render(&Utc, Some("en-US"), true, true, Some(&stats));
+        assert!(en_body.contains("Stop reason · No catch for 5 consecutive min"));
     }
 }

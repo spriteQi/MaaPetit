@@ -46,10 +46,11 @@ describe('sidebar dynamic island quick toggle', () => {
     setLocaleLanguage('zh-CN');
   });
 
-  it('keeps the 4-column desktop quick-tool row single-line by folding active minimap actions into a popover', () => {
+  it('keeps the desktop quick-tool row single-line inside the connection card by folding active minimap actions into a popover', () => {
     expect(sidebar).toContain('<IslandToolbarButton />');
     expect(sidebar.indexOf('<IslandToolbarButton />')).toBeLessThan(sidebar.indexOf('<MinimapToolbarButtons'));
-    expect(sidebar).toContain("grid-cols-[repeat(4,minmax(0,2rem))]");
+    expect(sidebar).toContain('mp-conn-card');
+    expect(sidebar).toContain('grid-cols-3 gap-1');
     expect(minimapButtons).toContain('const showMenu = visible;');
     expect(minimapButtons).toContain('collapsed={collapsed}');
   });

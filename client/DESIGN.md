@@ -7,14 +7,16 @@
 - 图鉴短标签用 `mp-badge` 搭配 `mp-badge-neutral`、`mp-badge-accent` 或 `mp-chip-gold` 等品质色。状态胶囊用 `mp-pill` 搭配 `mp-pill-ok` 等状态。
 - 分段页签用 `Segmented`，需要自定义点击行为或图标时，在 `mp-segmented` 内使用 `SegmentedButton` 和 `active`。图鉴布局切换沿用 `HandbookLayoutToggle`。
 - 连续数值用 `Slider`，为它提供 `label` 或与外部标签关联的 `id`。图鉴收集标记用 `CollectionCheck`，表格和紧凑列表可以传 `compact`。
+- 页头按可用宽度优先保留页签菜单和操作按钮。空间有限时标题仍供读屏使用。固定页头用不透明底色，避免滚动内容透出。
+- 原生模态框内的下拉列表应挂载在该弹窗中，保证鼠标和键盘均可选值。
 - 页面负责排列、可用宽度和响应式布局。需要新控件尺寸时先在 `src/maapetit.css` 补齐公共变体。
 
 | 高度 | 按钮 | 输入、下拉 |
 | --- | --- | --- |
-| 28 | mp-btn-xs | mp-control-xs |
-| 32 | mp-btn-sm | mp-control-sm |
-| 36 | 默认 | 默认 |
-| 40 | mp-control-lg | mp-control-lg |
+| 26 | mp-btn-xs | mp-control-xs |
+| 30 | mp-btn-sm | mp-control-sm |
+| 34 | 默认 | 默认 |
+| 38 | mp-control-lg | mp-control-lg |
 
 ## 字号、圆角与颜色
 
@@ -22,7 +24,7 @@
 
 | 场景 | 工具类 | 字号 / 行高 |
 | --- | --- | --- |
-| 紧凑数据标注 | text-micro | 10 / 14 |
+| 紧凑数据标注 | text-micro | 12 / 16 |
 | 标签和元数据 | text-caption | 12 / 16 |
 | 列表与表格 | text-body | 13 / 18 |
 | 常规文字 | text-reading | 14 / 20 |
@@ -44,4 +46,7 @@
 ## 检查
 
 在 client 下执行 `pnpm test`，检查变量引用、重复定义、控件样式覆盖和主题对比度。
+
+强调色徽章使用 `--mp-tint-text`，按叠加底色后的实际对比度验收。品质图中的普通、紫色和金色应独立于用户强调色。
+
 图表、地图和独立悬浮窗可以保留领域配色。修改布局时查看实际页面，尤其是长标签、窄屏工具栏和通过 Portal 打开的弹窗。

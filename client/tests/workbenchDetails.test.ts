@@ -1023,6 +1023,36 @@ describe('creature planner workbench navigation', () => {
 });
 
 describe('creature album layout', () => {
+  it('follows the server clock only while the current-time filter is selected', async () => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.UTC(2026, 11, 28, 7, 59)); // 15:59 CN
+    const timer = vi.spyOn(window, 'setInterval');
+    const current = () => button(/^当前时段可遇/);
+    const visibleTimes = () => new Set(dom.document.body.elements('article')
+      .map((card) => creatureById.get(card.getAttribute('data-creature-card')!)?.time));
+    try {
+      await render(React.createElement(CreatureWorkbenchModal, { open: true, onClose, variant: 'page' }));
+      expect(current().getAttribute('aria-pressed')).toBe('false');
+      await click(current());
+      expect(current().getAttribute('aria-pressed')).toBe('true');
+      expect(visibleTimes()).toEqual(new Set(['day', 'all']));
+
+      clock.mockReturnValue(Date.UTC(2026, 11, 28, 8));
+      const tick = timer.mock.calls.find(([, delay]) => delay === 60_000)![0] as () => void;
+      await React.act(async () => tick());
+      expect(visibleTimes()).toEqual(new Set(['night', 'all']));
+      expect(text(current())).toContain('夜晚');
+      await click(current());
+      expect(visibleTimes()).toEqual(new Set(['day', 'night', 'all']));
+      await click(current());
+      await click(button(i18n.t('handbook.resetFilters')));
+      expect(current().getAttribute('aria-pressed')).toBe('false');
+      expect(visibleTimes()).toEqual(new Set(['day', 'night', 'all']));
+    } finally {
+      clock.mockRestore();
+      timer.mockRestore();
+    }
+  });
+
   it('switches layouts, marks collection progress and opens details from a game slot', async () => {
     await render(React.createElement(CreatureWorkbenchModal, { open: true, onClose, variant: 'page' }));
     await click(buttons().find((b) => b.getAttribute('aria-label') === i18n.t('handbook.creatureAlbum'))!);

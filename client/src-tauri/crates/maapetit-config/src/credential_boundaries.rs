@@ -64,3 +64,68 @@ fn credential_boundaries_for_desktop_web_and_restore() {
         }
     }
 }
+
+#[test]
+fn backup_and_export_redact_future_channels_and_qq_identifiers() {
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path();
+    let config = json!({
+        "version": "1.0",
+        "instances": [],
+        "settings": {
+            "externalNotification": {
+                "delivery": {
+                    "enable": true,
+                    "futureDeliverySecret": "plain-delivery-leak"
+                },
+                "configs": [
+                    {
+                        "id": "future-ch",
+                        "type": "future",
+                        "enabled": true,
+                        "token": "plain-future-token",
+                        "apiKey": "plain-future-key"
+                    },
+                    {
+                        "id": "qq-ch",
+                        "type": "qqBot",
+                        "enabled": true,
+                        "appId": "1900000123",
+                        "appSecret": "plain-qq-secret",
+                        "userOpenid": "OPENID_USER_SECRET_999"
+                    }
+                ]
+            }
+        }
+    });
+    let path = dir.join("config/mxu.json");
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(&path, config.to_string()).unwrap();
+
+    let state = AppConfigState::acquire(dir, dir).unwrap();
+    let backup_id = state.backup().unwrap();
+    let stored = state.read_backup(&backup_id).unwrap();
+    let exported = state.export_config(Some(&backup_id)).unwrap();
+
+    for snapshot in [&stored, &exported] {
+        let text = snapshot.to_string();
+        for secret in [
+            "plain-delivery-leak",
+            "plain-future-token",
+            "plain-future-key",
+            "1900000123",
+            "plain-qq-secret",
+            "OPENID_USER_SECRET_999",
+        ] {
+            assert!(!text.contains(secret), "leaked {secret}");
+        }
+    }
+    let stored_configs = &stored["settings"]["externalNotification"]["configs"];
+    assert_eq!(
+        stored_configs[0],
+        json!({"id": "future-ch", "type": "future", "enabled": false})
+    );
+    assert_eq!(stored_configs[1]["enabled"], false);
+    assert!(stored_configs[1].get("appId").is_none());
+    assert!(stored_configs[1].get("userOpenid").is_none());
+}

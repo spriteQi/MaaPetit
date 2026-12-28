@@ -661,27 +661,27 @@ export const MinimapOverlay: React.FC = () => {
 
   return (
     <div
-      className={`w-full h-full flex flex-col overflow-hidden select-none text-slate-100 ${isWindowed ? 'rounded-none' : 'rounded-xl'}`}
+      className={`mp-hud-surface w-full h-full flex flex-col overflow-hidden select-none ${isWindowed ? 'rounded-none' : 'rounded-xl'}`}
       style={{
         opacity: isWindowed ? 1.0 : Math.max(0.3, Math.min(1.0, opacity)),
-        backgroundColor: isWindowed ? 'rgba(15, 23, 42, 0.96)' : (editMode ? 'rgba(15, 23, 42, 0.86)' : 'rgba(15, 23, 42, 0.62)'),
+        backgroundColor: isWindowed ? 'rgba(16, 18, 24, 0.96)' : (editMode ? 'rgba(16, 18, 24, 0.88)' : 'rgba(16, 18, 24, 0.68)'),
         backdropFilter: isWindowed ? undefined : 'blur(6px)',
         border: isWindowed
-          ? '1px solid rgba(148, 163, 184, 0.35)'
-          : (editMode ? '2px dashed rgba(250, 204, 21, 0.95)' : '1px solid rgba(255, 255, 255, 0.22)'),
+          ? '1px solid var(--mp-hud-border)'
+          : (editMode ? '2px dashed var(--mp-hud-warning)' : '1px solid var(--mp-hud-border)'),
       }}
     >
       {interactive && (
         <div
           data-tauri-drag-region
-          className={`flex flex-wrap items-center gap-1 px-1.5 py-1 bg-slate-900/95 text-[11px] shrink-0 ${
-            isWindowed ? 'border-b border-slate-700/80' : 'border-b border-amber-400/40'
+          className={`flex flex-wrap items-center gap-1 px-1.5 py-1 bg-[var(--mp-hud-bar)] text-xs shrink-0 ${
+            isWindowed ? 'border-b border-[var(--mp-hud-border)]' : 'border-b border-[var(--mp-hud-warning-border)]'
           }`}
         >
           {!isWindowed && (
             <button
               onClick={() => void invoke('set_minimap_edit_mode', { editing: false })}
-              className="flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-500 text-slate-950 font-semibold hover:bg-amber-400"
+              className="flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[var(--mp-hud-warning)] text-[var(--mp-hud-on-solid)] font-semibold hover:brightness-110"
               data-mp-tooltip={t('minimap.lockDone')}
             >
               <Lock className="w-3 h-3" />
@@ -690,49 +690,49 @@ export const MinimapOverlay: React.FC = () => {
           )}
           <button
             onClick={toggleViewMode}
-            className="p-1 rounded bg-slate-800 hover:bg-slate-700"
+            className="p-1 rounded bg-[var(--mp-hud-control)] hover:bg-[var(--mp-hud-control-hover)]"
             data-mp-tooltip="" aria-label={viewMode === 'follow' ? t('minimap.viewOverview') : t('minimap.viewFollow')}
           >
             {viewMode === 'follow' ? <Maximize2 className="w-3 h-3" /> : <Compass className="w-3 h-3" />}
           </button>
           <button
             onClick={() => setTool('navigate')}
-            className={`p-1 rounded ${tool === 'navigate' ? 'bg-cyan-400 text-slate-950' : 'bg-slate-800 hover:bg-slate-700'}`}
+            className={`p-1 rounded ${tool === 'navigate' ? 'bg-[var(--mp-hud-accent)] text-[var(--mp-hud-on-solid)]' : 'bg-[var(--mp-hud-control)] hover:bg-[var(--mp-hud-control-hover)]'}`}
             data-mp-tooltip="" aria-label={t('minimap.toolNavigate')}
           >
             <Navigation className="w-3 h-3" />
           </button>
           <button
             onClick={() => setTool('toggle')}
-            className={`p-1 rounded ${tool === 'toggle' ? 'bg-sky-500 text-slate-950' : 'bg-slate-800 hover:bg-slate-700'}`}
+            className={`p-1 rounded ${tool === 'toggle' ? 'bg-[var(--mp-hud-accent)] text-[var(--mp-hud-on-solid)]' : 'bg-[var(--mp-hud-control)] hover:bg-[var(--mp-hud-control-hover)]'}`}
             data-mp-tooltip="" aria-label={t('minimap.toolToggle')}
           >
             <MousePointerClick className="w-3 h-3" />
           </button>
           <button
             onClick={() => setTool('include_rect')}
-            className={`p-1 rounded ${tool === 'include_rect' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 hover:bg-slate-700'}`}
+            className={`p-1 rounded ${tool === 'include_rect' ? 'bg-[var(--mp-hud-success)] text-[var(--mp-hud-on-solid)]' : 'bg-[var(--mp-hud-control)] hover:bg-[var(--mp-hud-control-hover)]'}`}
             data-mp-tooltip="" aria-label={t('minimap.toolIncludeRect')}
           >
             <SquareDashed className="w-3 h-3" />
           </button>
           <button
             onClick={() => setTool('exclude_rect')}
-            className={`p-1 rounded ${tool === 'exclude_rect' ? 'bg-rose-500 text-slate-950' : 'bg-slate-800 hover:bg-slate-700'}`}
+            className={`p-1 rounded ${tool === 'exclude_rect' ? 'bg-[var(--mp-hud-danger)] text-[var(--mp-hud-on-solid)]' : 'bg-[var(--mp-hud-control)] hover:bg-[var(--mp-hud-control-hover)]'}`}
             data-mp-tooltip="" aria-label={t('minimap.toolExcludeRect')}
           >
             <SquareX className="w-3 h-3" />
           </button>
           <button
             onClick={() => void applyOverridesPatch({ include_rects: [], exclude_rects: [] })}
-            className="p-1 rounded bg-slate-800 hover:bg-rose-600"
+            className="p-1 rounded bg-[var(--mp-hud-control)] hover:bg-[var(--mp-hud-danger-bg)] hover:text-[var(--mp-hud-danger)]"
             data-mp-tooltip="" aria-label={t('minimap.clearRects')}
           >
             <Trash2 className="w-3 h-3" />
           </button>
           <button
             onClick={() => void handleToggleWindowMode()}
-            className={`p-1 rounded ${isWindowed ? 'bg-indigo-500 text-white hover:bg-indigo-400' : 'bg-slate-800 hover:bg-slate-700'}`}
+            className={`p-1 rounded ${isWindowed ? 'bg-[var(--mp-hud-purple)] text-[var(--mp-hud-on-solid)]' : 'bg-[var(--mp-hud-control)] hover:bg-[var(--mp-hud-control-hover)]'}`}
             data-mp-tooltip="" aria-label={isWindowed ? t('minimap.switchToOverlay') : t('minimap.switchToWindowed')}
           >
             {isWindowed ? <Layers className="w-3 h-3" /> : <AppWindow className="w-3 h-3" />}
@@ -742,8 +742,8 @@ export const MinimapOverlay: React.FC = () => {
             disabled={isWindowed}
             className={`p-1 rounded ${
               isWindowed || allowCapture
-                ? 'bg-emerald-600/90 text-white hover:bg-emerald-500'
-                : 'bg-amber-600/90 text-white hover:bg-amber-500'
+                ? 'bg-[var(--mp-hud-success-bg)] text-[var(--mp-hud-success)]'
+                : 'bg-[var(--mp-hud-warning-bg)] text-[var(--mp-hud-warning)]'
             } ${isWindowed ? 'opacity-90 cursor-default' : ''}`}
             data-mp-tooltip="" aria-label={
               isWindowed
@@ -757,7 +757,7 @@ export const MinimapOverlay: React.FC = () => {
           </button>
           <button
             onClick={() => void handleSaveScreenshot()}
-            className="p-1 rounded bg-slate-800 hover:bg-sky-600"
+            className="p-1 rounded bg-[var(--mp-hud-control)] hover:bg-[var(--mp-hud-accent-bg)] hover:text-[var(--mp-hud-accent)]"
             data-mp-tooltip="" aria-label={t('minimap.saveScreenshot')}
           >
             <Camera className="w-3 h-3" />
@@ -780,13 +780,13 @@ export const MinimapOverlay: React.FC = () => {
           )}
           {!snapshot?.active && islands.length > 0 && (
             <SelectDropdown value={activeIslandId} onChange={setPreviewIslandId}
-              className="min-w-0 max-w-[92px]" triggerClassName="!h-6 !px-1 !text-[10px]"
+              className="min-w-0 max-w-[92px]" triggerClassName="!h-6 !px-1 !text-caption"
               ariaLabel={t('minimap.selectIsland')} minMenuWidth={148}
               options={islands.map(isl => ({ value: isl.island_id, label: `${isl.planet_name} (${isl.tree_count})` }))} />
           )}
           <button
             onClick={() => void invoke('close_minimap_window')}
-            className="ml-auto p-1 rounded bg-slate-800 hover:bg-rose-600"
+            className="ml-auto p-1 rounded bg-[var(--mp-hud-control)] hover:bg-[var(--mp-hud-danger-bg)] hover:text-[var(--mp-hud-danger)]"
             data-mp-tooltip="" aria-label={t('minimap.close')}
           >
             <X className="w-3 h-3" />
@@ -804,7 +804,7 @@ export const MinimapOverlay: React.FC = () => {
           className={`w-full h-full block ${interactive ? (tool === 'toggle' ? 'cursor-pointer' : 'cursor-crosshair') : ''}`}
         />
         {!activeIslandId && (
-          <div className="absolute inset-0 flex items-center justify-center text-xs text-slate-300/90 px-3 text-center pointer-events-none">
+          <div className="absolute inset-0 flex items-center justify-center text-xs text-[var(--mp-hud-secondary)] px-3 text-center pointer-events-none">
             {t('minimap.noCache')}
           </div>
         )}
@@ -813,23 +813,23 @@ export const MinimapOverlay: React.FC = () => {
       {poseDisplay && (
         <div
           data-mp-tooltip={poseDisplay.tooltip}
-          className="flex items-center justify-between gap-2 px-2 py-0.5 bg-slate-950/85 border-t border-slate-800/70 text-[10px] leading-tight shrink-0"
+          className="flex items-center justify-between gap-2 px-2 py-0.5 bg-[var(--mp-hud-bar)] border-t border-[var(--mp-hud-border)] text-caption leading-tight shrink-0"
         >
-          <span className="font-mono tabular-nums tracking-tight text-sky-200 truncate">
+          <span className="font-mono tabular-nums tracking-tight text-[var(--mp-hud-accent)] truncate">
             {poseDisplay.text}
           </span>
           {poseDisplay.tierBadge && (
-            <span className="font-mono text-[9px] px-1 rounded bg-slate-800/90 text-slate-200 shrink-0">
+            <span className="font-mono text-caption px-1 rounded bg-[var(--mp-hud-control)] text-[var(--mp-hud-secondary)] shrink-0">
               {poseDisplay.tierBadge}
             </span>
           )}
         </div>
       )}
 
-      <div className="flex items-center justify-between gap-2 px-2 py-0.5 bg-slate-950/75 text-[10px] leading-tight shrink-0">
-        <span className="font-mono font-semibold text-amber-300">{done}/{total}</span>
-        <span className="truncate text-slate-200/90 flex-1">{statusLabel}</span>
-        <span className="px-1 rounded bg-slate-700/80 text-slate-100 uppercase">
+      <div className="flex items-center justify-between gap-2 px-2 py-0.5 bg-[var(--mp-hud-bar)] text-caption leading-tight shrink-0">
+        <span className="font-mono font-semibold tabular-nums text-[var(--mp-hud-gold)]">{done}/{total}</span>
+        <span className="truncate text-[var(--mp-hud-secondary)] flex-1">{statusLabel}</span>
+        <span className="px-1 rounded bg-[var(--mp-hud-control)] text-[var(--mp-hud-text)] uppercase">
           {viewMode === 'follow' ? t('minimap.badgeFollow') : t('minimap.badgeOverview')}
         </span>
       </div>

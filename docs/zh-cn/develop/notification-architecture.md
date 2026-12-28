@@ -39,7 +39,7 @@ Bot 指令 → 回复发起私聊的会话
 
 以下两类入口保持独立。
 
-- 队列中的 `系统通知` 和 `Webhook` 由 `maapetit-maa/src/mxu_actions.rs` 在指定位置执行。前者调用 `notify_rust`，后者请求配置的 GET 地址。两者沿用队列动作的结果语义。
+- 队列中的 `系统通知` 和 `Webhook` 由 `maapetit-maa/src/mxu_actions.rs` 在指定位置执行。前者调用 `notify_rust`，后者通过 `maapetit-notification` 复用目标地址 SSRF 校验并发送 GET 请求：仅允许公网 `http://` 或 `https://` 地址，DNS 校验后固定目标地址直连，不使用系统代理，不跟随重定向且不自动重试，拒绝本机、内网与云元数据地址，且仅在收到 `2xx` 响应时视为成功。两者沿用队列动作的结果语义。
 - 「设置 → 通知与互联 → 远程与外部接入」中的 Bot 指令由 `maapetit-app/src/bot/` 处理。查询优先读取 `botCommands`，兼容旧键 `qqCommands`，远程启停还要求 `botControl`。缺省均关闭。私聊回复只回到原会话。启用自动推送不会授予控制权限。
 
 ## QQ BotKey 绑定
@@ -56,7 +56,7 @@ Bot 指令 → 回复发起私聊的会话
 
 1. **确定任务。** `maapetit-app/src/runner.rs` 中的 `Runner::progress_due` 读取当前实例的运行状态和任务选项。`ProgressTimer` 用单调时钟比较截止时间。任务键、原生任务 ID、模式或周期改变时重新计时。跨过多个周期只处理一次。已有进度请求在途时跳过本次发送。
 2. **固定接收方。** `automatic_targets.rs` 的 `Plan::capture` 记录总开关、适用的事件偏好及其修订号，保存合格渠道的身份和版本。没有接收方时不创建计划。进度使用任务自己的间隔选项，不受整轮完成开关控制。
-3. **读取本场数据。** `delivery.rs` 的 `Summary::send_using` 在 `delivery_history::track` 内异步读取统计。`maapetit_account::fishing_report_stats` 按运行 ID、原生任务和模式核对场次。街市绕桥进度必须先取得原生任务 ID。`includeFishingStats` 关闭或统计证据不足时仍保留主报告，不把未知数量填成零。
+3. **读取本场数据。** `maapetit-app/src/delivery.rs` 的 `Summary::send_using` 在 `delivery_history::track` 内异步读取统计。`maapetit_account::fishing_report_stats` 按运行 ID、原生任务和模式核对场次。街市绕桥进度必须先取得原生任务 ID。`includeFishingStats` 关闭或统计证据不足时仍保留主报告，不把未知数量填成零。
 4. **复核后发送。** 统计返回后及每次消息提交前，`ProgressInterval` 都会复核实例、任务键、模式、间隔与修订号。`maapetit-maa/src/commands/run.rs` 中的 `TaskGroup::progress_guard` 核对本轮、停止信号、唯一运行项和当前队列映射。读取原生详情时一次核对状态和入口，读取前后都检查归属。已知映射冲突或缺失时跳过。只有海岸和鱼塘可在原生队列与映射均为空、仍有唯一运行项时沿用无统计的提醒。街市必须有原生任务 ID。
 5. **生成正文并收集回执。** `report.rs` 的 `RunReport::render_delivery` 根据当前语言、详略和统计偏好生成标题、正文及可选 QQ Markdown。`delivery::dispatch` 调用 `maapetit-notification` 并发投递。`track` 将结果写回原请求。
 
@@ -97,8 +97,8 @@ Bot 指令 → 回复发起私聊的会话
 
 ## 各类提醒如何防止重复
 
-- **渔获特殊通知。** `src/maapetit/agent/client_events.py` 发送事件。`delivery.rs` 的 `Catches` 按实例 ID 和事件 ID 保存最近 128 个组合。同名鱼可以来自不同收竿，鱼名不能作为去重键。特殊通知、间隔计时和本地动效彼此独立。 `components/RadiantCatchAurora.tsx` 读取 `delivery.radiantWhale` 选择本地样式。自动投递读取 `delivery.sendOnRadiantCatch`，不能用动效是否播放来判断送达。
-- **连续无渔获。** `no_catch.rs` 的 `Episodes` 按原生任务和周期去重。确认收鱼后才开始新周期。外发前再次检查实例、任务选项和当前状态，停止条件优先。
+- **渔获特殊通知。** `src/maapetit/agent/client_events.py` 发送事件。`maapetit-app/src/delivery.rs` 的 `Catches` 按实例 ID 和事件 ID 保存最近 128 个组合。同名鱼可以来自不同收竿，鱼名不能作为去重键。特殊通知、间隔计时和本地动效彼此独立。 `components/RadiantCatchAurora.tsx` 读取 `delivery.radiantWhale` 选择本地样式。自动投递读取 `delivery.sendOnRadiantCatch`，不能用动效是否播放来判断送达。
+- **连续无渔获。** `maapetit-app/src/no_catch.rs` 的 `Episodes` 按原生任务和周期去重。确认收鱼后才开始新周期。外发前再次检查实例、任务选项和当前状态，停止条件优先。
 - **购物和菜价。** `components/app/subscriptionNotifications/` 在查询前申请一次性计划。星订单也通过 `services/subscriptionNotification.ts` 申请和提交计划。`notifications/receipts.ts` 按渠道 ID 和类型匹配回执。任一渠道受理时整批为 `accepted`。否则只要有 `partial` 或 `unknown` 就返回 `unconfirmed`，防止同一提醒被自动重发。其余情况返回 `notAccepted`，由相应订阅逻辑决定后续检查。
 - **Telegram。** `maapetit-notification/src/telegram.rs` 只向固定的官方 API 发送纯文本。每段最多 4096 个 UTF-16 码元，每次提交前复核授权，沿用请求和批次截止时间。每段回执上限 64 KiB。全部受理后才报告成功。换令牌、聊天或话题会使旧计划失效。禁止重定向和自动重试。
 - **Bark。** `maapetit-notification/src/bark.rs` 只向固定官方地址 `https://api.day.app/push` 以 JSON POST 推送纯文本，将 `device_key` 放在请求体内。按 JSON 转义后的字节预算拆分长消息以避开 APNs 4096 字节上限，每段提交前复核授权并沿用请求和批次截止时间，每段回执上限 16 KiB。修改设备密钥、分组或级别会使旧计划失效。禁止重定向和自动重试。
@@ -117,8 +117,8 @@ Bot 指令 → 回复发起私聊的会话
 
 1. 先确定接收方身份和撤销条件。普通配置核对 `notifications/channel.ts`、`NotificationConfig` 与 `valid_automatic_destination`。活动会话还需要在准备请求时验证授权版本。不要让未知类型落入 Webhook 分支。
 2. 凭据字段同时覆盖 `maapetit-config/src/config_secrets.rs`、`redact.rs` 和 `web.rs`。验证锁定时保留原密文，分享、备份、Web 查询、日志和历史不泄露密钥。界面展示配置状态，不依赖协议实现。
-3. 在 `maapetit-notification/src/executor.rs` 注册目标并共享批次截止时间。通过 `submission.rs` 逐段复核许可，协议模块负责编码、分段和平台受理判断，参见 `webhook.rs`、`qq.rs`、`weixin/delivery.rs`。同步更新 `ChannelKind`、`HistoryChannel`、错误码和单渠道测试权限。新渠道的受理结果会影响购物与菜价的整批判断。
-4. 在 `components/settings/NotificationSection.tsx` 核对自动接收列表、测试和历史。预览使用 `notifications/reportExamples.json` 和 `reportPreview.ts`。将可复用的格式和配置判断放在不依赖界面或全局状态的模块，避免 `notifications` 和 `utils` 互相导入。
+3. 在 `maapetit-notification/src/executor.rs` 注册目标并共享批次截止时间。通过 `submission.rs` 逐段复核许可，协议模块负责编码、分段和平台受理判断，参见 `webhook.rs`、`maapetit-notification/src/qq.rs`、`weixin/delivery.rs`。同步更新 `ChannelKind`、`HistoryChannel`、错误码和单渠道测试权限。新渠道的受理结果会影响购物与菜价的整批判断。
+4. 在 `components/settings/NotificationSection.tsx` 核对自动接收列表、测试和历史。预览使用 `notifications/reportExamples.json` 和 `notifications/reportPreview.ts`。将可复用的格式和配置判断放在不依赖界面或全局状态的模块，避免 `notifications` 和 `utils` 互相导入。
 
 ## 冲突与回归验证
 

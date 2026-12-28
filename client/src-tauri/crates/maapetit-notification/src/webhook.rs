@@ -3,10 +3,14 @@ mod destination;
 use super::submission::{
     before_deadline, delivery_client, request_deadline, send_request, Deadline, Failure, Progress,
 };
-use super::{status_error, DeliveryCode, DeliveryPhase, NotificationOperation};
+use super::{
+    report_reqwest_error, status_error, DeliveryCode, DeliveryPhase, NotificationOperation,
+    RequestStage,
+};
 use reqwest::header::{
     HeaderMap, HeaderName, HeaderValue, CONTENT_LENGTH, CONTENT_TYPE, HOST, TRANSFER_ENCODING,
 };
+use std::time::Duration;
 
 fn http_url(input: &str) -> Result<reqwest::Url, String> {
     let url = input.trim();
@@ -203,6 +207,71 @@ pub(super) async fn send_webhook(
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QueueWebhookError {
+    InvalidUrl,
+    PrivateDenied,
+    ClientInit,
+    Timeout,
+    Redirect(u16),
+    HttpStatus(u16),
+    RequestFailed,
+}
+
+async fn send_queue_webhook_get_with_builder(
+    url: reqwest::Url,
+    builder: reqwest::ClientBuilder,
+    deadline: Deadline,
+) -> Result<u16, QueueWebhookError> {
+    let client = delivery_client(builder, NotificationOperation::QueueWebhook)
+        .map_err(|_| QueueWebhookError::ClientInit)?;
+    let request = client
+        .get(url)
+        .build()
+        .map_err(|_| QueueWebhookError::InvalidUrl)?;
+    let response = tokio::time::timeout_at(deadline, client.execute(request))
+        .await
+        .map_err(|_| QueueWebhookError::Timeout)?
+        .map_err(|error| {
+            report_reqwest_error(
+                NotificationOperation::QueueWebhook,
+                RequestStage::RequestSend,
+                &error,
+                None,
+            );
+            QueueWebhookError::RequestFailed
+        })?;
+    let status = response.status();
+    // Never buffer arbitrary response bodies for fire-and-check queue webhooks.
+    drop(response);
+    if status.is_success() {
+        Ok(status.as_u16())
+    } else if status.is_redirection() {
+        Err(QueueWebhookError::Redirect(status.as_u16()))
+    } else {
+        Err(QueueWebhookError::HttpStatus(status.as_u16()))
+    }
+}
+
+/// Queue Webhook GET reuses the notification destination SSRF checks without
+/// local private-network consent: public http/https only, DNS-pinned direct
+/// connection, no proxy, no redirects, no retries, and 2xx required.
+pub async fn send_queue_webhook_get(
+    url: &str,
+    timeout: Duration,
+) -> Result<u16, QueueWebhookError> {
+    let parsed = http_url(url).map_err(|_| QueueWebhookError::InvalidUrl)?;
+    let deadline = tokio::time::Instant::now() + timeout;
+    let builder = tokio::time::timeout_at(deadline, destination::connection(&parsed, false))
+        .await
+        .map_err(|_| QueueWebhookError::Timeout)?
+        .map_err(|(code, _)| match code {
+            DeliveryCode::PrivateWebhookDenied => QueueWebhookError::PrivateDenied,
+            _ => QueueWebhookError::InvalidUrl,
+        })?;
+    send_queue_webhook_get_with_builder(parsed, builder, deadline).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -303,5 +372,131 @@ mod tests {
             "",
             &nested(128)
         ));
+    }
+
+    #[tokio::test]
+    async fn queue_webhook_rejects_invalid_metadata_and_private_destinations() {
+        use tokio::net::TcpListener;
+
+        let timeout = Duration::from_secs(2);
+        for url in [
+            "",
+            "   ",
+            "not-a-url",
+            "file:///etc/passwd",
+            "ftp://1.1.1.1/file",
+            "https://",
+            "http://example.com/\nheader",
+            "http://169.254.169.254/latest/meta-data/",
+            "http://[fd00:ec2::254]/latest/meta-data/",
+            "http://168.63.129.16/machine",
+            "http://0.0.0.0/",
+            "http://100.100.100.200/",
+        ] {
+            assert_eq!(
+                send_queue_webhook_get(url, timeout).await,
+                Err(QueueWebhookError::InvalidUrl),
+                "{url}"
+            );
+        }
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        for url in [
+            format!("http://{addr}/notify"),
+            "http://127.0.0.1:1/notify".to_string(),
+            "http://[::1]:1/notify".to_string(),
+            "http://10.1.2.3/notify".to_string(),
+            "http://172.16.0.1/notify".to_string(),
+            "http://192.168.1.1/notify".to_string(),
+            "http://[fd00::1]/notify".to_string(),
+            "http://[::ffff:127.0.0.1]/notify".to_string(),
+            "http://0x7f000001/notify".to_string(),
+        ] {
+            assert_eq!(
+                send_queue_webhook_get(&url, timeout).await,
+                Err(QueueWebhookError::PrivateDenied),
+                "{url}"
+            );
+        }
+        assert!(
+            tokio::time::timeout(Duration::from_millis(50), listener.accept())
+                .await
+                .is_err(),
+            "local listener must never be contacted by unapproved queue webhook"
+        );
+    }
+
+    #[tokio::test]
+    async fn queue_webhook_enforces_2xx_blocks_redirects_and_times_out() {
+        use std::net::SocketAddr;
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+        use tokio::net::TcpListener;
+
+        let host = "webhook.invalid";
+        let origin = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = origin.local_addr().unwrap();
+        let sink = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let sink_addr = sink.local_addr().unwrap();
+
+        let cases = [
+            (200u16, Ok(200)),
+            (204u16, Ok(204)),
+            (301u16, Err(QueueWebhookError::Redirect(301))),
+            (302u16, Err(QueueWebhookError::Redirect(302))),
+            (307u16, Err(QueueWebhookError::Redirect(307))),
+            (308u16, Err(QueueWebhookError::Redirect(308))),
+            (404u16, Err(QueueWebhookError::HttpStatus(404))),
+            (503u16, Err(QueueWebhookError::HttpStatus(503))),
+        ];
+
+        for (status, expected) in cases {
+            let reply = async {
+                let (mut socket, _) = origin.accept().await.unwrap();
+                let mut lines = BufReader::new(&mut socket).lines();
+                let request_line = lines.next_line().await.unwrap().unwrap();
+                assert_eq!(request_line, "GET /queue-hook HTTP/1.1");
+                let mut authority = None;
+                while let Some(line) = lines.next_line().await.unwrap() {
+                    if line.is_empty() {
+                        break;
+                    }
+                    if let Some(value) = line.to_ascii_lowercase().strip_prefix("host: ") {
+                        authority = Some(value.to_owned());
+                    }
+                }
+                assert_eq!(authority.unwrap(), format!("{host}:{}", addr.port()));
+                let response = format!(
+                    "HTTP/1.1 {status} Fixture\r\nLocation: http://{sink_addr}/redirected\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
+                );
+                socket.write_all(response.as_bytes()).await.unwrap();
+            };
+            let url = reqwest::Url::parse(&format!("http://{host}:{}/queue-hook", addr.port()))
+                .unwrap();
+            let builder = destination::direct_connection(host, &[SocketAddr::new(addr.ip(), 0)]);
+            let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+            let run = send_queue_webhook_get_with_builder(url, builder, deadline);
+            tokio::select! {
+                _ = sink.accept() => panic!("redirect reached sink listener for status {status}"),
+                (result, ()) = async { tokio::join!(run, reply) } => {
+                    assert_eq!(result, expected, "status {status}");
+                }
+            }
+        }
+
+        // Slow server triggers Timeout instead of hanging.
+        let slow = async {
+            let (_socket, _) = origin.accept().await.unwrap();
+            tokio::time::sleep(Duration::from_millis(400)).await;
+        };
+        let url =
+            reqwest::Url::parse(&format!("http://{host}:{}/slow", addr.port())).unwrap();
+        let builder = destination::direct_connection(host, &[SocketAddr::new(addr.ip(), 0)]);
+        let deadline = tokio::time::Instant::now() + Duration::from_millis(80);
+        let (result, ()) = tokio::join!(
+            send_queue_webhook_get_with_builder(url, builder, deadline),
+            slow
+        );
+        assert_eq!(result, Err(QueueWebhookError::Timeout));
     }
 }

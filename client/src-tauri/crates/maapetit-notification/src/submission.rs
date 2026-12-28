@@ -316,3 +316,182 @@ pub(super) fn delivery_client(
         )
     })
 }
+
+#[derive(Debug)]
+pub(crate) enum BoundedReadError {
+    Timeout(Failure),
+    Read(reqwest::Error),
+    Oversized,
+}
+
+async fn read_bounded_inner(
+    response: &mut reqwest::Response,
+    max_bytes: usize,
+    deadline: Option<Deadline>,
+) -> Result<Vec<u8>, BoundedReadError> {
+    if response.content_length().is_some_and(|len| len > max_bytes as u64) {
+        return Err(BoundedReadError::Oversized);
+    }
+    let mut bytes = Vec::new();
+    loop {
+        let chunk = match deadline {
+            Some(end) => before_deadline(end, response.chunk())
+                .await
+                .map_err(BoundedReadError::Timeout)?
+                .map_err(BoundedReadError::Read)?,
+            None => response.chunk().await.map_err(BoundedReadError::Read)?,
+        };
+        let Some(chunk) = chunk else {
+            break;
+        };
+        if chunk.len() > max_bytes.saturating_sub(bytes.len()) {
+            return Err(BoundedReadError::Oversized);
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    Ok(bytes)
+}
+
+/// Stream a response body up to `max_bytes` under an optional absolute deadline,
+/// bounding both declared Content-Length and chunked/decompressed streams.
+pub(crate) async fn read_bounded_optional(
+    mut response: reqwest::Response,
+    max_bytes: usize,
+    deadline: Option<Deadline>,
+) -> Result<Vec<u8>, BoundedReadError> {
+    read_bounded_inner(&mut response, max_bytes, deadline).await
+}
+
+/// Stream a response body up to `max_bytes` under the caller's absolute deadline.
+/// Does not trust `Content-Length`, so chunked or inflated responses obey the same bound.
+pub(super) async fn read_bounded(
+    response: &mut reqwest::Response,
+    end: Deadline,
+    max_bytes: usize,
+) -> Result<Vec<u8>, BoundedReadError> {
+    read_bounded_inner(response, max_bytes, Some(end)).await
+}
+
+#[cfg(test)]
+mod bounded_read_tests {
+    use super::*;
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    use tokio::net::TcpListener;
+
+    async fn fetch_from_raw(raw_http: &'static [u8], max_bytes: usize) -> Result<Vec<u8>, BoundedReadError> {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut reader = BufReader::new(&mut socket);
+            let mut line = String::new();
+            while reader.read_line(&mut line).await.unwrap_or(0) > 0 {
+                if line == "\r\n" || line == "\n" {
+                    break;
+                }
+                line.clear();
+            }
+            let _ = socket.write_all(raw_http).await;
+            let _ = socket.shutdown().await;
+        });
+        let client = delivery_client(reqwest::Client::builder(), NotificationOperation::Bark).unwrap();
+        let mut resp = client.get(format!("http://{addr}/")).send().await.unwrap();
+        let out = read_bounded(&mut resp, Deadline::now() + Duration::from_secs(5), max_bytes).await;
+        let _ = server.await;
+        out
+    }
+
+    #[tokio::test]
+    async fn read_bounded_accepts_exact_limit_and_rejects_oversized_chunked_body() {
+        let exact = fetch_from_raw(
+            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n4\r\nabcd\r\n4\r\nefgh\r\n0\r\n\r\n",
+            8,
+        )
+        .await;
+        assert_eq!(exact.ok().as_deref(), Some(b"abcdefgh".as_slice()));
+
+        let oversized = fetch_from_raw(
+            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n4\r\nabcd\r\n5\r\nefghi\r\n0\r\n\r\n",
+            8,
+        )
+        .await;
+        assert!(matches!(oversized, Err(BoundedReadError::Oversized)));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn non_accepted_snapshots_always_carry_typed_ascii_error_codes() {
+        let mut failed = DeliveryProgress::default();
+        failed.finish(Err((DeliveryCode::InvalidConfig, "配置错误".into())));
+        let snap = failed.snapshot("id", "customWebhook", false);
+        assert_eq!(snap.status, DeliveryStatus::Failed);
+        assert_eq!(snap.safe_error_code, Some(DeliveryCode::InvalidConfig));
+
+        let not_attempted = DeliveryProgress::default().snapshot("id", "customWebhook", true);
+        assert_eq!(not_attempted.status, DeliveryStatus::NotAttempted);
+        assert_eq!(not_attempted.safe_error_code, Some(DeliveryCode::Deadline));
+
+        let unknown = DeliveryProgress::simulated_response().snapshot("id", "clawbotLive", false);
+        assert_eq!(unknown.status, DeliveryStatus::Unknown);
+        assert_eq!(unknown.safe_error_code, Some(DeliveryCode::Interrupted));
+
+        let mut accepted = DeliveryProgress::default();
+        accepted.prepare(1, 1, DeliveryPhase::Connect);
+        accepted.accept();
+        let ok = accepted.snapshot("id", "customWebhook", false);
+        assert_eq!(ok.status, DeliveryStatus::Accepted);
+        assert_eq!(ok.safe_error_code, None);
+    }
+
+    #[test]
+    fn delivery_codes_serialize_as_ascii_snake_case() {
+        let all = [
+            DeliveryCode::PrivateWebhookDenied,
+            DeliveryCode::InvalidConfig,
+            DeliveryCode::InvalidUrl,
+            DeliveryCode::ClientInit,
+            DeliveryCode::TokenFailed,
+            DeliveryCode::Deadline,
+            DeliveryCode::RequestFailed,
+            DeliveryCode::WebhookHttpError,
+            DeliveryCode::TelegramRejected,
+            DeliveryCode::TelegramRateLimited,
+            DeliveryCode::TelegramUnconfirmed,
+            DeliveryCode::BarkRejected,
+            DeliveryCode::BarkRateLimited,
+            DeliveryCode::BarkUnavailable,
+            DeliveryCode::BarkUnconfirmed,
+            DeliveryCode::ServerChanMaxRejected,
+            DeliveryCode::ServerChanMaxRateLimited,
+            DeliveryCode::ServerChanMaxUnavailable,
+            DeliveryCode::ServerChanMaxUnconfirmed,
+            DeliveryCode::QqRejected,
+            DeliveryCode::QqResponseUnconfirmed,
+            DeliveryCode::WeixinCandidate,
+            DeliveryCode::WeixinTooLong,
+            DeliveryCode::WeixinRevoked,
+            DeliveryCode::WeixinChanged,
+            DeliveryCode::WeixinRejected,
+            DeliveryCode::DesktopUnavailable,
+            DeliveryCode::DesktopUnconfirmed,
+            DeliveryCode::WeixinUnconfirmed,
+            DeliveryCode::ResponseReadFailed,
+            DeliveryCode::Interrupted,
+        ];
+        for code in all {
+            let serialized = serde_json::to_value(code).unwrap();
+            let text = serialized.as_str().unwrap();
+            assert!(
+                !text.is_empty()
+                    && text
+                        .bytes()
+                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_'),
+                "invalid serialized DeliveryCode: {text}"
+            );
+        }
+    }
+}

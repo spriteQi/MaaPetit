@@ -1496,10 +1496,10 @@ export function TaskStatsPage({ onClose }: { onClose: () => void }) {
                               : locationTip;
                             const barTone =
                               row.rarity === 'gold'
-                                ? 'bg-amber-400'
+                                ? 'bg-gold'
                                 : row.rarity === 'purple'
-                                  ? 'bg-purple-400'
-                                  : 'bg-sky-400';
+                                  ? 'bg-purple'
+                                  : 'bg-accent';
                             return (
                               <tr key={row.name} data-mp-tooltip={rowPriceTitle}>
                                 <td className="!pl-4">

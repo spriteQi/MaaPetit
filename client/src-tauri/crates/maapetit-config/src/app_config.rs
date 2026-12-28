@@ -760,6 +760,18 @@ impl AppConfigState {
         } = self
             .key
             .prepare(project, self.interface(), &current.value, change)?;
+        let current_channels = current.value["settings"]["externalNotification"]["configs"]
+            .as_array()
+            .map_or(0, Vec::len);
+        let incoming_channels = config["settings"]["externalNotification"]["configs"]
+            .as_array()
+            .map_or(0, Vec::len);
+        if incoming_channels > crate::MAX_NOTIFICATION_CHANNELS
+            && (current_channels <= crate::MAX_NOTIFICATION_CHANNELS
+                || incoming_channels > current_channels)
+        {
+            return Err(Invalid("通知渠道数量超过上限（最多 64 个）"));
+        }
         // Older clients can save unrelated edits without either region field.
         if crate::configured_server(&config).is_none() {
             if let Some(server) = crate::configured_server(&current.value) {
@@ -1651,6 +1663,53 @@ mod ownership {
         assert!(AppConfigState::acquire(&dir, &dir).is_err());
         drop(first);
         drop(AppConfigState::acquire(&dir, &dir).unwrap());
+        remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn commit_rejects_oversized_notification_channel_list() {
+        let dir = temp_dir().join(format!(
+            "maapetit-channel-limit-commit-{}-{}",
+            process_id(),
+            Local::now().timestamp_micros()
+        ));
+        let store = AppConfigState::open(&dir, &dir);
+        let make_config = |count: usize| {
+            let configs: Vec<Value> = (0..count)
+                .map(|i| {
+                    serde_json::json!({
+                        "id": format!("hook-{i}"),
+                        "type": "customWebhook",
+                        "url": format!("https://example.com/{i}"),
+                        "body": "{}"
+                    })
+                })
+                .collect();
+            serde_json::json!({
+                "version": "1.0",
+                "instances": [],
+                "settings": {
+                    "externalNotification": {
+                        "delivery": {"enable": true},
+                        "configs": configs
+                    }
+                }
+            })
+        };
+        assert!(matches!(
+            store.commit(0, make_config(500)),
+            Err(CommitError::Invalid(_))
+        ));
+        assert!(matches!(
+            store.commit(0, make_config(crate::MAX_NOTIFICATION_CHANNELS + 1)),
+            Err(CommitError::Invalid(_))
+        ));
+        assert_eq!(store.snapshot().revision, 0);
+        let rev = store
+            .commit(0, make_config(crate::MAX_NOTIFICATION_CHANNELS))
+            .unwrap();
+        assert_eq!(rev, 1);
+        drop(store);
         remove_dir_all(dir).unwrap();
     }
 }

@@ -60,7 +60,13 @@ export function PageHeader({
       <header aria-label={title} data-tauri-drag-region="deep" className={clsx('mp-page-header', className)}>
         {backBanner && <span className="hidden md:inline-flex shrink-0">{backBanner}</span>}
         {leading}
-        {navigation && <div className="mp-page-header-nav">{navigation}</div>}
+        <h1 className="mp-page-title">{title}</h1>
+        {navigation && (
+          <>
+            <span className="mp-page-header-sep hidden sm:block" aria-hidden="true" />
+            <div className="mp-page-header-nav">{navigation}</div>
+          </>
+        )}
         {(context || actions) && (
           <div className="mp-page-header-right">
             {context && <div className="mp-page-header-context">{context}</div>}

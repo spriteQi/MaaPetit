@@ -37,16 +37,18 @@ describe('Light 3-tier and Dark Preset D theme token contracts', () => {
   const light = readJson<ModeTheme>('light.json');
   const dark = readJson<ModeTheme>('dark.json');
 
-  it('locks exact 3-tier surfaces for Light and Dark Preset D', () => {
-    expect(light.bg.chrome).toBe('#efefef');
-    expect(light.bg.primary).toBe('#f8f8f8');
-    expect(light.bg.log).toBe('#f8f8f8');
+  it('locks exact 3-tier surfaces for Cozy Tactile Islands Light and Dark', () => {
+    expect(light.bg.primary).toBe('#f1f2f5');
+    expect(light.bg.panel).toBe('#f5f6f9');
+    expect(light.bg.chrome).toBe('#ffffff');
+    expect(light.bg.log).toBe('#fafafb');
     expect(light.bg.elevated).toBe('#ffffff');
 
-    expect(dark.bg.chrome).toBe('#212121');
-    expect(dark.bg.primary).toBe('#181818');
-    expect(dark.bg.log).toBe('#181818');
-    expect(dark.bg.elevated).toBe('#282828');
+    expect(dark.bg.primary).toBe('#131417');
+    expect(dark.bg.panel).toBe('#242730');
+    expect(dark.bg.chrome).toBe('#1b1d23');
+    expect(dark.bg.log).toBe('#17191e');
+    expect(dark.bg.elevated).toBe('#1e2026');
   });
 
   it('maintains WCAG AA >= 4.5:1 contrast for primary & secondary text across all 3 surfaces in both modes', () => {
@@ -54,7 +56,7 @@ describe('Light 3-tier and Dark Preset D theme token contracts', () => {
       ['light', light],
       ['dark', dark],
     ] as const) {
-      const surfaces = [mode.bg.chrome!, mode.bg.primary, mode.bg.elevated!];
+      const surfaces = [mode.bg.chrome!, mode.bg.primary, mode.bg.panel!, mode.bg.elevated!];
       for (const surface of surfaces) {
         expect(contrastRatio(mode.text.primary, surface), `${name} primary on ${surface}`).toBeGreaterThanOrEqual(4.5);
         expect(contrastRatio(mode.text.secondary, surface), `${name} secondary on ${surface}`).toBeGreaterThanOrEqual(4.5);

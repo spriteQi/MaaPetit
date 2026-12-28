@@ -6,7 +6,8 @@
 //! disabled and HTTP 5xx or ambiguous replies remain `unknown`.
 
 use super::submission::{
-    before_deadline, delivery_client, request_deadline, send_request, Deadline, Failure, Progress,
+    delivery_client, read_bounded, request_deadline, send_request, BoundedReadError, Deadline,
+    Failure, Progress,
 };
 use super::{
     report_reqwest_error, DeliveryCode, DeliveryPhase, NotificationOperation, RequestStage,
@@ -114,6 +115,12 @@ impl Bark {
         }
         let segments = build_segments(title, body);
         let total = segments.len();
+        if total > super::MAX_SEGMENTS_PER_MESSAGE {
+            return Err((
+                DeliveryCode::InvalidConfig,
+                "通知内容过长，分段数超过上限".into(),
+            ));
+        }
         let client = delivery_client(reqwest::Client::builder(), OPERATION)?;
         let url = format!("{api}/push");
 
@@ -261,28 +268,20 @@ fn verify_receipt(bytes: &[u8], retry_after: Option<u64>) -> Result<(), Failure>
 }
 
 async fn read_receipt(mut response: reqwest::Response, end: Deadline) -> Result<Vec<u8>, Failure> {
-    let mut bytes = Vec::new();
-    while let Some(chunk) = before_deadline(end, response.chunk())
-        .await?
-        .map_err(|error| {
-            report_reqwest_error(
-                OPERATION,
-                RequestStage::ResponseRead,
-                &error,
-                Some(response.status().as_u16()),
-            );
-            (
-                DeliveryCode::ResponseReadFailed,
-                "无法读取 Bark 响应".to_string(),
-            )
-        })?
-    {
-        if chunk.len() > RECEIPT_MAX_BYTES - bytes.len() {
-            return Err(unconfirmed());
-        }
-        bytes.extend_from_slice(&chunk);
-    }
-    Ok(bytes)
+    let status = response.status().as_u16();
+    read_bounded(&mut response, end, RECEIPT_MAX_BYTES)
+        .await
+        .map_err(|err| match err {
+            BoundedReadError::Timeout(failure) => failure,
+            BoundedReadError::Read(error) => {
+                report_reqwest_error(OPERATION, RequestStage::ResponseRead, &error, Some(status));
+                (
+                    DeliveryCode::ResponseReadFailed,
+                    "无法读取 Bark 响应".to_string(),
+                )
+            }
+            BoundedReadError::Oversized => unconfirmed(),
+        })
 }
 
 fn retry_after_seconds(headers: &reqwest::header::HeaderMap) -> Option<u64> {

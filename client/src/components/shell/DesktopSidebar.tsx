@@ -7,12 +7,13 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Settings,
+  type LucideIcon,
 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { GAME_ICONS } from '@/assets/gameIcons';
 import { useAppStore } from '@/stores/appStore';
 import type { PageView } from '@/stores/types';
-import { isTauri, isWindowsOS } from '@/utils/paths';
+import { isTauri } from '@/utils/paths';
 import { isWin32Instance } from '@/utils/idleRelease';
 import { useExplorationStore } from '@/services/explorationService';
 import { SelectionIndicator } from '@/components/ui/SelectionIndicator';
@@ -28,7 +29,8 @@ interface SidebarNavItem {
   page: PageView;
   labelKey: string;
   fallback: string;
-  iconSrc: string;
+  iconSrc?: string;
+  icon?: LucideIcon;
   desktopOnly?: boolean;
 }
 
@@ -60,7 +62,6 @@ const COMMUNITY_TOOL_ITEMS: SidebarNavItem[] = [
     labelKey: 'redesign.nav.minigames',
     fallback: '星空街市',
     iconSrc: GAME_ICONS.minigames,
-    desktopOnly: true,
   },
   {
     page: 'album',
@@ -151,9 +152,7 @@ export function DesktopSidebar({ dialogueHotkey }: { dialogueHotkey: string }) {
   );
 
   const visibleTools = useMemo(
-    () => COMMUNITY_TOOL_ITEMS.filter((item) =>
-      (!item.desktopOnly || tauriRuntime) && (item.page !== 'minigames' || isWindowsOS()),
-    ),
+    () => COMMUNITY_TOOL_ITEMS.filter((item) => !item.desktopOnly || tauriRuntime),
     [tauriRuntime],
   );
 
@@ -197,7 +196,8 @@ export function DesktopSidebar({ dialogueHotkey }: { dialogueHotkey: string }) {
   }[connectionState];
 
   const renderNavItem = (item: SidebarNavItem) => {
-    const active = currentPage === item.page;
+    const active =
+      currentPage === item.page || (item.page === 'minigames' && currentPage === 'music');
     const label = t(item.labelKey, item.fallback);
     const assist = item.page === 'assist';
     const description = assist
@@ -220,12 +220,20 @@ export function DesktopSidebar({ dialogueHotkey }: { dialogueHotkey: string }) {
               : 'text-text-secondary hover:bg-bg-hover hover:text-text-primary font-medium',
           )}
         >
-          <img
-            src={item.iconSrc}
-            alt=""
-            aria-hidden="true"
-            className={clsx(RAIL_ICON, 'object-contain select-none')}
-          />
+          {item.iconSrc ? (
+            <img
+              src={item.iconSrc}
+              alt=""
+              aria-hidden="true"
+              className={clsx(RAIL_ICON, 'object-contain select-none')}
+            />
+          ) : item.icon ? (
+            <item.icon
+              className={clsx(RAIL_GLYPH, active ? 'text-accent' : 'text-text-muted')}
+              strokeWidth={1.8}
+              aria-hidden="true"
+            />
+          ) : null}
           <span className={RAIL_LABEL}>{label}</span>
           {assist && assistEnabled && collapsed && (
             <span aria-hidden="true" className="absolute top-1 right-1 size-1.5 rounded-full bg-success" />
@@ -321,19 +329,15 @@ export function DesktopSidebar({ dialogueHotkey }: { dialogueHotkey: string }) {
         </span>
       </FloatingScroll>
 
-      {/* Keep the footer out of its own stacking context so the selection highlight can sweep
-          over the connection surface; its contents lift themselves above the indicator. */}
-      <div className="shrink-0 px-3 pt-1 pb-3 flex flex-col gap-1">
+      {/* Direction B readable game connection status card + utility actions */}
+      <div className="shrink-0 px-3 pt-1 pb-3 flex flex-col gap-1.5">
         <div className="relative z-[1] flex flex-wrap items-center gap-1 empty:hidden">
           {tauriRuntime && <TopBarUpdateIndicator placement="sidebar" />}
           <IntegrityBadge />
         </div>
-        <div className={clsx(
-          'relative z-[1] grid justify-items-center',
-          collapsed ? 'grid-cols-1 gap-1' : 'grid-cols-[repeat(4,minmax(0,2rem))] justify-between',
-        )}>
+        <div className="mp-conn-card relative z-[1]">
           <Tooltip
-            content={connectionPill.label}
+            content={collapsed ? connectionPill.label : undefined}
             className={connectPopoverOpen ? 'hidden' : undefined}
           >
             <button
@@ -345,24 +349,36 @@ export function DesktopSidebar({ dialogueHotkey }: { dialogueHotkey: string }) {
               aria-expanded={connectPopoverOpen}
               aria-label={connectionPill.label}
               className={clsx(
-                'relative size-8 max-w-full rounded-md inline-flex items-center justify-center',
+                'relative w-full rounded-md flex items-center text-left',
+                collapsed ? 'size-8 justify-center' : 'h-8 px-2 gap-2',
                 'mp-nav-conn',
                 connectionPill.className,
               )}
             >
-              <Gamepad2 className="size-[18px]" aria-hidden="true" />
-              <span
-                aria-hidden="true"
-                className={clsx('absolute top-1 right-1 size-[7px] rounded-full ring-2 ring-bg-chrome', connectionPill.dotClassName)}
-              />
+              <span className="relative inline-flex shrink-0 items-center justify-center">
+                <Gamepad2 className="size-[17px]" aria-hidden="true" />
+                <span
+                  aria-hidden="true"
+                  className={clsx(
+                    'absolute -top-0.5 -right-0.5 size-[7px] rounded-full ring-2 ring-bg-panel',
+                    connectionPill.dotClassName,
+                  )}
+                />
+              </span>
+              <span className="mp-nav-fade flex-1 min-w-0 truncate text-caption font-semibold text-text-primary">
+                {connectionPill.label}
+              </span>
             </button>
           </Tooltip>
           {tauriRuntime && (
-            <>
+            <div className={clsx(
+              'grid justify-items-center',
+              collapsed ? 'grid-cols-1 gap-1' : 'grid-cols-3 gap-1 pt-0.5 border-t border-border/70',
+            )}>
               <IslandToolbarButton />
               <MinimapToolbarButtons placement="sidebar" collapsed={collapsed} />
               <WindowPinControl collapsed={collapsed} />
-            </>
+            </div>
           )}
         </div>
         <div className={clsx('flex gap-1', collapsed && 'flex-col')}>
@@ -428,7 +444,7 @@ export function DesktopSidebar({ dialogueHotkey }: { dialogueHotkey: string }) {
         <div className="mp-sidebar-caption" data-tauri-drag-region />
         <SelectionIndicator
           containerRef={asideRef}
-          activeKey={currentPage}
+          activeKey={currentPage === 'music' ? 'minigames' : currentPage}
           variant="nav"
           traverseOrdered
         />

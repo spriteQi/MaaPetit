@@ -73,7 +73,7 @@ export interface DesktopAppShellProps {
 }
 
 type WorkbenchKey =
-  | 'crop' | 'flower' | 'cooking' | 'neighbor' | 'creature' | 'furniture' | 'clothing' | 'starsea' | 'album' | 'tileArt';
+  | 'crop' | 'flower' | 'cooking' | 'neighbor' | 'creature' | 'furniture' | 'clothing' | 'starsea' | 'album' | 'tileArt' | 'minigames';
 
 export function DesktopAppShell({
   backgroundImageDataUrl,
@@ -150,6 +150,7 @@ export function DesktopAppShell({
       starsea: currentPage === 'starsea',
       album: currentPage === 'album',
       tileArt: currentPage === 'tileArt',
+      minigames: currentPage === 'minigames' || currentPage === 'music',
     }),
   );
   const mainRef = useRef<HTMLElement>(null);
@@ -177,6 +178,10 @@ export function DesktopAppShell({
     ) {
       setVisitedWorkbenches((prev) =>
         prev[currentPage] ? prev : { ...prev, [currentPage]: true },
+      );
+    } else if (currentPage === 'minigames' || currentPage === 'music') {
+      setVisitedWorkbenches((prev) =>
+        prev.minigames ? prev : { ...prev, minigames: true },
       );
     }
   }, [currentPage]);
@@ -227,9 +232,9 @@ export function DesktopAppShell({
       case 'starsea':
       case 'album':
       case 'tileArt':
-        return null;
       case 'minigames':
-        return isTauri() && detectPlatform() === 'windows' ? <MiniGamesPage /> : mainWorkspace;
+      case 'music':
+        return null;
       case 'assist':
         return isTauri() ? (
           <ResidentAssistModal
@@ -301,7 +306,7 @@ export function DesktopAppShell({
           data-nav-collapsed={sidebarCollapsed ? 'true' : 'false'}
         >
           <DesktopSidebar dialogueHotkey={dialogueHotkey} />
-          <main ref={mainRef} className="flex-1 min-w-0 flex flex-col bg-bg-canvas overflow-hidden relative">
+          <main ref={mainRef} className="flex-1 min-w-0 flex flex-col bg-bg-canvas md:bg-transparent overflow-hidden relative">
             {renderMainRoute()}
             <Suspense fallback={currentPage === 'crop' ? loadingFallback : null}>
               {visitedWorkbenches.crop && (
@@ -478,6 +483,12 @@ export function DesktopAppShell({
             <Suspense fallback={currentPage === 'tileArt' ? loadingFallback : null}>
               {visitedWorkbenches.tileArt && <TileArtPage open={currentPage === 'tileArt'} />}
             </Suspense>
+            {visitedWorkbenches.minigames && (
+              <MiniGamesPage
+                open={currentPage === 'minigames' || currentPage === 'music'}
+                initialTab={currentPage === 'music' ? 'music' : undefined}
+              />
+            )}
           </main>
         </div>
       </div>

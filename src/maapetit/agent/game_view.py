@@ -43,7 +43,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Any, Protocol
+from typing import Any, Callable, Protocol
 
 import cv2
 import numpy as np
@@ -351,6 +351,20 @@ def scale_vertical_roi(
     y0 = max(0, min(ref_h - 1, round(anchor_y + (y - anchor_y) * scale) - pad))
     y1 = max(y0 + 1, min(ref_h, round(anchor_y + (y + h - anchor_y) * scale) + pad))
     return (x, y0, w, y1 - y0)
+
+
+def resolve_display_scales(
+    vertical_scale_fn: Callable[[], float] | None,
+    horizontal_scale_fn: Callable[[], float] | None,
+) -> tuple[float, float]:
+    """Resolve the current ``(vertical, horizontal)`` residual squeeze of normalized frames.
+
+    Callbacks are allowed to propagate control-flow exceptions such as ``TaskStopped``;
+    do not wrap them in a broad ``except Exception``.
+    """
+    vertical = 1.0 if vertical_scale_fn is None else float(vertical_scale_fn())
+    horizontal = 1.0 if horizontal_scale_fn is None else float(horizontal_scale_fn())
+    return min(1.0, max(0.5, vertical)), min(1.0, max(0.4, horizontal))
 
 
 def _dark_bar(band: Frame) -> bool:

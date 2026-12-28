@@ -3,7 +3,7 @@
 use maapetit_config::{AppConfigState, Snapshot};
 use maapetit_notification::qq_command_api::{self, QqSendFailure};
 use maapetit_notification::NotificationConfig;
-use maapetit_notification::{qq_bot_markdown_chunks, qq_bot_text_chunks};
+use maapetit_notification::{next_qq_msg_seq, qq_bot_markdown_chunks, qq_bot_text_chunks};
 use serde_json::Value;
 
 use super::auth::{Denial, Grant, Purpose};
@@ -183,10 +183,6 @@ pub(super) fn authorize(
     retained(&config.snapshot()).then_some(()).ok_or(Denial::GrantChanged)
 }
 
-fn next_active_seq() -> u64 {
-    (chrono::Utc::now().timestamp_millis() as u64 % 0xFFFF_FFFF) + 1
-}
-
 struct SegmentError {
     failure: QqSendFailure,
     accepted: usize,
@@ -214,7 +210,6 @@ struct QqChunkRequest<'a> {
     token: &'a mut std::sync::Arc<str>,
     target: &'a Target,
     msg_id: Option<&'a str>,
-    seq: &'a mut u64,
     chunks: &'a [String],
     markdown: bool,
     keyboard: Option<Value>,
@@ -226,7 +221,6 @@ async fn send_qq_segments(request: QqChunkRequest<'_>) -> Result<(), SegmentErro
         token,
         target,
         msg_id,
-        seq,
         chunks,
         markdown,
         keyboard,
@@ -244,7 +238,7 @@ async fn send_qq_segments(request: QqChunkRequest<'_>) -> Result<(), SegmentErro
                     accepted: index,
                 });
             }
-            *seq += 1;
+            let seq = next_qq_msg_seq();
             let keyboard = if markdown && chunks.len() == 1 {
                 keyboard.clone()
             } else {
@@ -255,7 +249,7 @@ async fn send_qq_segments(request: QqChunkRequest<'_>) -> Result<(), SegmentErro
                 app_id: &target.app_id,
                 openid: &target.openid,
                 msg_id,
-                seq: *seq,
+                seq,
                 content: chunk,
                 markdown: markdown.then_some(chunk.as_str()),
                 keyboard_rows: keyboard,
@@ -299,7 +293,6 @@ pub struct QqReply<'a> {
     pub token: &'a mut std::sync::Arc<str>,
     pub target: &'a Target,
     pub msg_id: &'a str,
-    pub seq: &'a mut u64,
     pub text: &'a str,
     pub markdown_override: Option<&'a str>,
     pub keyboard: Option<Value>,
@@ -316,7 +309,6 @@ pub async fn send_qq_reply(request: QqReply<'_>) -> Result<(), QqSendFailure> {
         token,
         target,
         msg_id,
-        seq,
         text,
         markdown_override,
         keyboard,
@@ -344,7 +336,6 @@ pub async fn send_qq_reply(request: QqReply<'_>) -> Result<(), QqSendFailure> {
                     token: &mut *token,
                     target,
                     msg_id,
-                    seq: &mut *seq,
                     chunks: &chunks,
                     markdown: true,
                     keyboard: with_keyboard,
@@ -362,7 +353,6 @@ pub async fn send_qq_reply(request: QqReply<'_>) -> Result<(), QqSendFailure> {
                             token: &mut *token,
                             target,
                             msg_id,
-                            seq: &mut *seq,
                             chunks: &chunks,
                             markdown: true,
                             keyboard: None,
@@ -376,7 +366,6 @@ pub async fn send_qq_reply(request: QqReply<'_>) -> Result<(), QqSendFailure> {
                                     &mut *token,
                                     target,
                                     msg_id,
-                                    &mut *seq,
                                     text,
                                     check,
                                 )
@@ -390,7 +379,6 @@ pub async fn send_qq_reply(request: QqReply<'_>) -> Result<(), QqSendFailure> {
                             &mut *token,
                             target,
                             msg_id,
-                            &mut *seq,
                             text,
                             check,
                         )
@@ -400,18 +388,17 @@ pub async fn send_qq_reply(request: QqReply<'_>) -> Result<(), QqSendFailure> {
                 }
             }
             Err(_) => {
-                return send_plain(&mut *token, target, msg_id, &mut *seq, text, check).await;
+                return send_plain(&mut *token, target, msg_id, text, check).await;
             }
         }
     }
-    send_plain(&mut *token, target, msg_id, &mut *seq, text, check).await
+    send_plain(&mut *token, target, msg_id, text, check).await
 }
 
 async fn send_plain(
     token: &mut std::sync::Arc<str>,
     target: &Target,
     msg_id: Option<&str>,
-    seq: &mut u64,
     text: &str,
     check: &(dyn Fn() -> bool + Send + Sync),
 ) -> Result<(), QqSendFailure> {
@@ -420,7 +407,6 @@ async fn send_plain(
         token,
         target,
         msg_id,
-        seq,
         chunks: &chunks,
         markdown: false,
         keyboard: None,
@@ -438,12 +424,10 @@ async fn deliver_target_message(
     match target {
         ReplyTarget::Qq { target, msg_id } => {
             let mut token = token_for(target).await?;
-            let mut seq = next_active_seq();
             send_qq_reply(QqReply {
                 token: &mut token,
                 target,
                 msg_id,
-                seq: &mut seq,
                 text,
                 markdown_override: markdown,
                 keyboard: None,

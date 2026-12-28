@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   creatureById,
+  creatureTimeOfDay,
   creatures,
   createDefaultCreatureFilters,
   filterCreatures,
@@ -19,6 +20,18 @@ import {
 import { getIsletCreatureIds, isletById } from '@/utils/handbookStarsea';
 
 describe('enhanced creature condition filters', () => {
+  it('uses server time and valid custom sunrise/sunset with a fallback to 07:00–16:00', () => {
+    const now = Date.UTC(2026, 11, 28, 8, 30);
+    expect(creatureTimeOfDay(now, 'cn')).toBe('night');
+    expect(creatureTimeOfDay(now, 'eu')).toBe('day');
+    expect(creatureTimeOfDay(now, 'us')).toBe('night');
+    const hours = { sunrise: '6', sunset: '16:31' };
+    expect(creatureTimeOfDay(now, 'cn', hours)).toBe('day');
+    expect(creatureTimeOfDay(now + 60_000, 'cn', hours)).toBe('night');
+    expect(creatureTimeOfDay(now, 'cn', { sunrise: '13:00', sunset: '18:00' })).toBe('night');
+    expect(creatureTimeOfDay(now, 'cn', { sunrise: '07:00', sunset: '16:99' })).toBe('night');
+  });
+
   it('exposes kind-scoped habitats for fishing, shore and insect catching', () => {
     expect(getHabitatsForKind('fish')).toEqual(['sea', 'river', 'highlake', 'lowlake', 'waterfall']);
     expect(getHabitatsForKind('shore')).toEqual(['intertidal']);

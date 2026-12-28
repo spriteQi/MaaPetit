@@ -179,9 +179,9 @@ const STANDALONE_LABELS = ['自动流', '设置', '展开侧边栏', '收起侧�
 describe('expanded navigation rail width', () => {
   it('declares one expanded width and keeps it for every window size', () => {
     expect(sidebarWidthDeclarations()).toHaveLength(1);
-    expect(resolvedSidebarWidth(1280)).toBe(180);
+    expect(resolvedSidebarWidth(1280)).toBe(196);
     for (const viewport of VIEWPORTS) {
-      expect(resolvedSidebarWidth(viewport), `${viewport}px`).toBe(180);
+      expect(resolvedSidebarWidth(viewport), `${viewport}px`).toBe(196);
     }
   });
 

@@ -127,7 +127,8 @@ export class WorkbenchElement extends WorkbenchNode {
     let current: WorkbenchElement | null = this;
     while (current) {
       if (
-        (selector === '.has-background-image' && current.className.split(/\s+/).includes('has-background-image'))
+        (selector === 'dialog[open]' && current.localName === 'dialog' && current.getAttribute('open') !== null)
+        || (selector === '.has-background-image' && current.className.split(/\s+/).includes('has-background-image'))
         || (selector === '[data-mp-blocking-modal="true"]' && current.getAttribute('data-mp-blocking-modal') === 'true')
       ) return current;
       current = current.parentNode instanceof WorkbenchElement ? current.parentNode : null;

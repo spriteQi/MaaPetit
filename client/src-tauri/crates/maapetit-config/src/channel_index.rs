@@ -3,6 +3,10 @@ use indexmap::IndexMap;
 use serde_json::Value;
 use std::sync::Arc;
 
+/// Maximum number of persisted external notification channels aligned with
+/// host delivery history retention (`delivery_history::MAX_CHANNELS_PER_REQUEST`).
+pub const MAX_NOTIFICATION_CHANNELS: usize = 64;
+
 /// A plan remembers only an identity and its generation, never a credential.
 pub struct ChannelGrant {
     key: Arc<str>,

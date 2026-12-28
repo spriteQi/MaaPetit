@@ -151,6 +151,7 @@ def is_linux_controller_info(info: object) -> bool:
 
 
 _MAX_WAIT_SECONDS = 8
+MAX_WAIT_SECONDS = _MAX_WAIT_SECONDS
 _MAX_MOVEMENT_SECONDS = 30
 
 
@@ -392,6 +393,10 @@ class ForegroundInput:
                     self.release_mouse(binding.code)
                 else:
                     self.release_key(binding.code)
+
+    def press_key(self, key: int) -> None:
+        """Press and track a single raw virtual-key code under foreground checks."""
+        self._down(Binding("key", key))
 
     def _down(self, binding):
         self.check()

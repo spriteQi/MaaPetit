@@ -1,7 +1,27 @@
-import { channelKey, deliveryStatuses, type ChannelDeliveryResult, type DeliveryTarget } from './delivery';
+import {
+  channelKey,
+  deliveryErrorCodes,
+  deliveryPhases,
+  deliveryStatuses,
+  segmentStates,
+  type ChannelDeliveryResult,
+  type DeliveryTarget,
+} from './delivery';
 
 export type ChannelReply = ChannelDeliveryResult
   | (Pick<ChannelDeliveryResult, 'id' | 'type' | 'success'> & { error?: string | null });
+
+const VALID_PHASES = new Set<string>(deliveryPhases);
+const VALID_SEGMENT_STATES = new Set<string>(segmentStates);
+const VALID_ERROR_CODES = new Set<string>(deliveryErrorCodes);
+
+function isNonNegativeInt(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
+function isPositiveInt(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 1;
+}
 
 // Only the requested identity owns the reply. A missing or mismatched response
 // cannot prove that a send did not happen, even if it reports success for another ID.
@@ -11,15 +31,50 @@ export function receiptFor(target: DeliveryTarget, result: ChannelReply | null):
   return result.success === true ? unsegmentedReceipt(result, 'accepted') : unknownReceipt(result);
 }
 
-// A v2 status wins over an inconsistent legacy flag. Select only receipt fields
-// so draft configuration and arbitrary IPC errors cannot enter local history.
+// A v2 status wins over an inconsistent legacy flag. Validate every evidence field
+// strictly so malformed IPC payloads or free-form text cannot enter local history.
 function fromEvidence(result: ChannelDeliveryResult): ChannelDeliveryResult {
   if (!deliveryStatuses.includes(result.status)) return unknownReceipt(result);
   const { id, type, status, phase, acceptedSegments, totalSegments, currentSegment, safeErrorCode } = result;
+
+  if (phase !== null && (typeof phase !== 'string' || !VALID_PHASES.has(phase))) {
+    return unknownReceipt(result);
+  }
+  if (!isNonNegativeInt(acceptedSegments)) {
+    return unknownReceipt(result);
+  }
+  if (totalSegments !== null && !isNonNegativeInt(totalSegments)) {
+    return unknownReceipt(result);
+  }
+  if (typeof acceptedSegments === 'number' && typeof totalSegments === 'number' && acceptedSegments > totalSegments) {
+    return unknownReceipt(result);
+  }
+  if (safeErrorCode !== null
+    && (typeof safeErrorCode !== 'string' || !VALID_ERROR_CODES.has(safeErrorCode))) {
+    return unknownReceipt(result);
+  }
+
+  if (!currentSegment || typeof currentSegment !== 'object' || Array.isArray(currentSegment)) {
+    return unknownReceipt(result);
+  }
+  const { index, state } = currentSegment;
+  if (index !== null && !isPositiveInt(index)) {
+    return unknownReceipt(result);
+  }
+  if (typeof index === 'number' && typeof totalSegments === 'number' && index > totalSegments) {
+    return unknownReceipt(result);
+  }
+  if (typeof state !== 'string' || !VALID_SEGMENT_STATES.has(state)) {
+    return unknownReceipt(result);
+  }
+
   return {
     id, type, status, success: status === 'accepted', error: null,
-    phase, acceptedSegments, totalSegments, safeErrorCode,
-    currentSegment: currentSegment && { index: currentSegment.index, state: currentSegment.state },
+    phase,
+    acceptedSegments,
+    totalSegments,
+    safeErrorCode,
+    currentSegment: { index, state },
   };
 }
 

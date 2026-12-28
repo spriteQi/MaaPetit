@@ -68,17 +68,17 @@ function SpeciesRow({ item }: { item: OverlaySpeciesItem }) {
   const { t, i18n } = useTranslation();
   const dotColor =
     item.rarity === 'gold'
-      ? 'bg-amber-400'
+      ? 'bg-[var(--mp-hud-gold)]'
       : item.rarity === 'purple'
-        ? 'bg-purple-400'
-        : 'bg-slate-400/80';
+        ? 'bg-[var(--mp-hud-purple)]'
+        : 'bg-[var(--mp-hud-muted)]';
 
   const tierText =
     item.rarity === 'gold'
-      ? 'text-amber-300'
+      ? 'text-[var(--mp-hud-gold)]'
       : item.rarity === 'purple'
-        ? 'text-purple-300'
-        : 'text-slate-300/80';
+        ? 'text-[var(--mp-hud-purple)]'
+        : 'text-[var(--mp-hud-secondary)]';
 
   const tierLabel =
     item.rarity === 'gold'
@@ -90,21 +90,21 @@ function SpeciesRow({ item }: { item: OverlaySpeciesItem }) {
   const displayName = localizedCreatureName(item.name, uiLanguage(i18n.language));
 
   return (
-    <div className="flex items-center justify-between gap-2 py-[2px] text-[11px] leading-tight">
+    <div className="flex items-center justify-between gap-2 py-[2px] text-xs leading-tight">
       <div className="flex items-center gap-1.5 min-w-0">
         <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotColor}`} />
-        <span className="truncate text-slate-100 font-medium">{displayName}</span>
+        <span className="truncate text-[var(--mp-hud-text)] font-medium">{displayName}</span>
         {item.radiantCount > 0 && (
-          <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-fuchsia-500/25 px-1 py-[1px] text-[9px] font-semibold text-fuchsia-200">
+          <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-[var(--mp-hud-radiant-bg)] px-1 py-[1px] text-caption font-semibold text-[var(--mp-hud-radiant)]">
             <Sparkles className="h-2.5 w-2.5" />
             {t('fishingOverlay.radiantShort')}{item.radiantCount > 1 ? `×${item.radiantCount}` : ''}
           </span>
         )}
       </div>
       <div className="flex items-center gap-2 shrink-0 tabular-nums">
-        <span className={`w-3.5 text-center text-[10px] font-bold ${tierText}`}>{tierLabel}</span>
-        <span className="w-8 text-right text-slate-200">×{item.count}</span>
-        <span className="w-12 text-right font-medium text-amber-300/95">
+        <span className={`w-3.5 text-center text-caption font-bold ${tierText}`}>{tierLabel}</span>
+        <span className="w-8 text-right text-[var(--mp-hud-secondary)]">×{item.count}</span>
+        <span className="w-12 text-right font-medium text-[var(--mp-hud-gold)]">
           {item.estimatedRevenue !== null ? `≈${formatNumber(item.estimatedRevenue)}` : '—'}
         </span>
       </div>
@@ -331,60 +331,60 @@ function ClassicFishingOverlay({ config, stats, nowTick, setConfig, toggleClickT
     <div
       ref={rootRef}
       style={{
-        backgroundColor: `rgba(14, 24, 34, ${bgAlpha.toFixed(2)})`,
-        width: config.collapsed ? '420px' : '548px',
+        backgroundColor: `rgba(16, 18, 24, ${bgAlpha.toFixed(2)})`,
+        width: config.collapsed ? '432px' : '560px',
         ...fitTransformStyle,
       }}
-      className="select-none rounded-xl border border-sky-200/20 text-slate-100 shadow-2xl backdrop-blur-md"
+      className="mp-hud-surface select-none rounded-xl border border-[var(--mp-hud-border)] shadow-2xl backdrop-blur-md"
     >
       {/* 顶部抬头栏：单击展开/收起，按住拖动位置 */}
       <div
         ref={headerRef}
         onPointerDown={handleHeaderPointerDown}
         data-mp-tooltip={t('fishingOverlay.headerHint')}
-        className="flex items-center justify-between gap-2 px-3 py-2 cursor-grab active:cursor-grabbing border-b border-white/10"
+        className="flex items-center justify-between gap-2 px-3 py-2 cursor-grab active:cursor-grabbing border-b border-[var(--mp-hud-border)]"
       >
         <div className="flex items-center gap-2 min-w-0">
-          <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-emerald-400/15 text-emerald-300">
+          <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-[var(--mp-hud-success-bg)] text-[var(--mp-hud-success)]">
             <Fish className="h-3.5 w-3.5" />
           </div>
-          <span className="text-[12px] font-bold tracking-wide text-white shrink-0">{t('fishingOverlay.title')}</span>
+          <span className="text-xs font-bold tracking-wide text-[var(--mp-hud-text)] shrink-0">{t('fishingOverlay.title')}</span>
           {config.collapsed ? (
-            <div className="flex items-center gap-1.5 text-[11px] tabular-nums text-slate-200 truncate">
-              <span className="font-bold text-white">{vm.totalCatches} {t('fishingOverlay.unitFish')}</span>
+            <div className="flex items-center gap-1.5 text-xs tabular-nums text-[var(--mp-hud-secondary)] truncate">
+              <span className="font-bold text-[var(--mp-hud-text)]">{vm.totalCatches} {t('fishingOverlay.unitFish')}</span>
               {vm.primaryModeCph > 0 && (
-                <span className="text-emerald-300">{formatOneDecimal(vm.primaryModeCph)}{t('fishingOverlay.perHourShort')}</span>
+                <span className="text-[var(--mp-hud-success)]">{formatOneDecimal(vm.primaryModeCph)}{t('fishingOverlay.perHourShort')}</span>
               )}
               {(vm.rarityCounts.gold > 0 || vm.rarityCounts.purple > 0) && (
-                <span className="text-slate-300">
+                <span className="text-[var(--mp-hud-secondary)]">
                   {vm.rarityCounts.gold > 0 && (
-                    <span className="text-amber-300 font-semibold mr-1">{t('fishingOverlay.tierGoldShort')}{vm.rarityCounts.gold}</span>
+                    <span className="text-[var(--mp-hud-gold)] font-semibold mr-1">{t('fishingOverlay.tierGoldShort')}{vm.rarityCounts.gold}</span>
                   )}
                   {vm.rarityCounts.purple > 0 && (
-                    <span className="text-purple-300 font-semibold">{t('fishingOverlay.tierPurpleShort')}{vm.rarityCounts.purple}</span>
+                    <span className="text-[var(--mp-hud-purple)] font-semibold">{t('fishingOverlay.tierPurpleShort')}{vm.rarityCounts.purple}</span>
                   )}
                 </span>
               )}
               {vm.hasAnyPricedFish && (
-                <span className="text-amber-300/95">≈{formatNumber(vm.estimatedRevenue)}</span>
+                <span className="text-[var(--mp-hud-gold)]">≈{formatNumber(vm.estimatedRevenue)}</span>
               )}
             </div>
           ) : (
-            <span className="text-[11px] text-slate-300/80 truncate">
+            <span className="text-xs text-[var(--mp-hud-muted)] truncate">
               {vm.dayKey} · {t('fishingOverlay.sinceSixAm')}
             </span>
           )}
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          <span className="inline-flex items-center gap-1 rounded-full bg-white/8 px-2 py-0.5 text-[10px] font-medium text-slate-200">
+          <span className="inline-flex items-center gap-1 rounded-full bg-[var(--mp-hud-control)] px-2 py-0.5 text-caption font-medium text-[var(--mp-hud-secondary)]">
             <span
               className={`h-1.5 w-1.5 rounded-full ${
                 isLive
-                  ? 'bg-emerald-400 animate-pulse'
+                  ? 'bg-[var(--mp-hud-success)] animate-pulse'
                   : config.preview
-                    ? 'bg-amber-400'
-                    : 'bg-slate-400'
+                    ? 'bg-[var(--mp-hud-warning)]'
+                    : 'bg-[var(--mp-hud-muted)]'
               }`}
             />
             {isLive ? t('fishingOverlay.statusLive') : config.preview ? t('fishingOverlay.statusPreview') : t('fishingOverlay.statusConnected')}
@@ -401,8 +401,8 @@ function ClassicFishingOverlay({ config, stats, nowTick, setConfig, toggleClickT
             }
             className={`flex h-5 w-5 items-center justify-center rounded transition-colors ${
               config.clickThroughLocked
-                ? 'bg-amber-400/20 text-amber-300 hover:bg-amber-400/30'
-                : 'text-slate-300/80 hover:bg-white/10 hover:text-white'
+                ? 'bg-[var(--mp-hud-warning-bg)] text-[var(--mp-hud-warning)]'
+                : 'text-[var(--mp-hud-secondary)] hover:bg-[var(--mp-hud-control-hover)] hover:text-[var(--mp-hud-text)]'
             }`}
           >
             {config.clickThroughLocked ? (
@@ -418,12 +418,12 @@ function ClassicFishingOverlay({ config, stats, nowTick, setConfig, toggleClickT
             onClick={toggleCollapsed}
             aria-expanded={!config.collapsed}
             data-mp-tooltip="" aria-label={config.collapsed ? t('fishingOverlay.expandTooltip') : t('fishingOverlay.collapseTooltip')}
-            className="flex h-5 w-5 items-center justify-center rounded text-slate-300/80 hover:bg-white/10 hover:text-white transition-colors"
+            className="flex h-5 w-5 items-center justify-center rounded text-[var(--mp-hud-secondary)] hover:bg-[var(--mp-hud-control-hover)] hover:text-[var(--mp-hud-text)] transition-colors"
           >
             <DisclosureChevron expanded={!config.collapsed} />
           </button>
 
-          <GripHorizontal className="h-3.5 w-3.5 text-slate-400/70" />
+          <GripHorizontal className="h-3.5 w-3.5 text-[var(--mp-hud-muted)]" />
         </div>
       </div>
 
@@ -433,27 +433,27 @@ function ClassicFishingOverlay({ config, stats, nowTick, setConfig, toggleClickT
           {/* 核心 5 项 KPI */}
           <div className="grid grid-cols-5 gap-2 items-end">
             <div>
-              <div className="text-[10px] text-slate-400">{t('fishingOverlay.kpiCatches')}</div>
-              <div className="text-[24px] font-bold leading-none text-white tabular-nums mt-0.5">
+              <div className="text-caption text-[var(--mp-hud-muted)]">{t('fishingOverlay.kpiCatches')}</div>
+              <div className="text-[24px] font-bold leading-none text-[var(--mp-hud-text)] tabular-nums mt-0.5">
                 {vm.totalCatches}
-                <span className="text-[12px] font-medium text-slate-300 ml-0.5">{t('fishingOverlay.unitFish')}</span>
+                <span className="text-xs font-medium text-[var(--mp-hud-secondary)] ml-0.5">{t('fishingOverlay.unitFish')}</span>
               </div>
-              <div className="text-[10px] text-slate-400 mt-1 tabular-nums">{t('fishingOverlay.sessionsCount', { n: vm.sessionsCount })}</div>
+              <div className="text-caption text-[var(--mp-hud-muted)] mt-1 tabular-nums">{t('fishingOverlay.sessionsCount', { n: vm.sessionsCount })}</div>
             </div>
 
             <div>
-              <div className="text-[10px] text-slate-400">{t('fishingOverlay.kpiCasts')}</div>
-              <div className="text-[18px] font-bold leading-none text-slate-100 tabular-nums mt-1">
+              <div className="text-caption text-[var(--mp-hud-muted)]">{t('fishingOverlay.kpiCasts')}</div>
+              <div className="text-[18px] font-bold leading-none text-[var(--mp-hud-text)] tabular-nums mt-1">
                 {vm.totalCasts}
-                <span className="text-[10px] font-normal text-slate-400 ml-0.5">{t('fishingOverlay.unitCast')}</span>
+                <span className="text-caption font-normal text-[var(--mp-hud-muted)] ml-0.5">{t('fishingOverlay.unitCast')}</span>
               </div>
-              <div className="text-[10px] text-slate-400 mt-1 tabular-nums">
+              <div className="text-caption text-[var(--mp-hud-muted)] mt-1 tabular-nums">
                 {t('fishingOverlay.avgPerSession', { n: formatOneDecimal(vm.avgCastsPerSession) })}
               </div>
             </div>
 
             <div>
-              <div className="text-[10px] text-slate-400">
+              <div className="text-caption text-[var(--mp-hud-muted)]">
                 {t('fishingOverlay.kpiEfficiency', {
                   mode: t(
                     vm.primaryMode === 'coastal'
@@ -468,11 +468,11 @@ function ClassicFishingOverlay({ config, stats, nowTick, setConfig, toggleClickT
                   ),
                 })}
               </div>
-              <div className="text-[18px] font-bold leading-none text-emerald-300 tabular-nums mt-1">
+              <div className="text-[18px] font-bold leading-none text-[var(--mp-hud-success)] tabular-nums mt-1">
                 {vm.primaryModeCph > 0 ? formatOneDecimal(vm.primaryModeCph) : '—'}
-                <span className="text-[10px] font-normal text-emerald-200/70 ml-0.5">{t('fishingOverlay.unitPerHour')}</span>
+                <span className="text-caption font-normal text-[var(--mp-hud-success)]/80 ml-0.5">{t('fishingOverlay.unitPerHour')}</span>
               </div>
-              <div className="text-[10px] text-slate-400 mt-1 truncate tabular-nums">
+              <div className="text-caption text-[var(--mp-hud-muted)] mt-1 truncate tabular-nums">
                 {t(
                   vm.primaryMode === 'coastal'
                     ? 'fishingOverlay.modeCoastal'
@@ -489,22 +489,22 @@ function ClassicFishingOverlay({ config, stats, nowTick, setConfig, toggleClickT
             </div>
 
             <div>
-              <div className="text-[10px] text-slate-400">{t('fishingOverlay.kpiCatchRate')}</div>
-              <div className="text-[18px] font-bold leading-none text-cyan-300 tabular-nums mt-1">
+              <div className="text-caption text-[var(--mp-hud-muted)]">{t('fishingOverlay.kpiCatchRate')}</div>
+              <div className="text-[18px] font-bold leading-none text-[var(--mp-hud-accent)] tabular-nums mt-1">
                 {vm.totalCasts > 0 ? `${formatOneDecimal(vm.catchRatePct)}%` : '—'}
               </div>
-              <div className="text-[10px] text-slate-400 mt-1 tabular-nums">
+              <div className="text-caption text-[var(--mp-hud-muted)] mt-1 tabular-nums">
                 {t('fishingOverlay.escapedTimeouts', { escaped: vm.escaped, timeouts: vm.timeouts })}
               </div>
             </div>
 
             <div>
-              <div className="text-[10px] text-slate-400">{t('fishingOverlay.kpiRevenue')}</div>
-              <div className="text-[18px] font-bold leading-none text-amber-300 tabular-nums mt-1">
+              <div className="text-caption text-[var(--mp-hud-muted)]">{t('fishingOverlay.kpiRevenue')}</div>
+              <div className="text-[18px] font-bold leading-none text-[var(--mp-hud-gold)] tabular-nums mt-1">
                 {vm.hasAnyPricedFish ? formatNumber(vm.estimatedRevenue) : '—'}
-                <span className="text-[10px] font-normal text-amber-200/75 ml-0.5">{t('fishingOverlay.currency')}</span>
+                <span className="text-caption font-normal text-[var(--mp-hud-gold)]/80 ml-0.5">{t('fishingOverlay.currency')}</span>
               </div>
-              <div className="text-[10px] text-slate-400 mt-1 tabular-nums">
+              <div className="text-caption text-[var(--mp-hud-muted)] mt-1 tabular-nums">
                 {vm.hasAnyPricedFish ? t('fishingOverlay.avgPerFish', { n: formatOneDecimal(vm.avgRevenuePerFish) }) : t('fishingOverlay.pendingStats')}
               </div>
             </div>
@@ -512,48 +512,48 @@ function ClassicFishingOverlay({ config, stats, nowTick, setConfig, toggleClickT
 
           {/* 上一小时实际 vs 本小时预估 */}
           {(vm.prevHour || vm.curHour) && (
-            <div className="grid grid-cols-2 gap-3 border-t border-white/10 pt-2">
+            <div className="grid grid-cols-2 gap-3 border-t border-[var(--mp-hud-border)] pt-2">
               <div>
-                <div className="flex items-center gap-1.5 text-[10px]">
-                  <span className="font-semibold text-emerald-300">{t('fishingOverlay.actualBadge')}</span>
-                  <span className="text-slate-400">
+                <div className="flex items-center gap-1.5 text-caption">
+                  <span className="font-semibold text-[var(--mp-hud-success)]">{t('fishingOverlay.actualBadge')}</span>
+                  <span className="text-[var(--mp-hud-muted)]">
                     {t('fishingOverlay.prevHourLabel', { range: vm.prevHour ? vm.prevHour.rangeLabel : t('fishingOverlay.noRecord') })}
                   </span>
                 </div>
                 {vm.prevHour ? (
                   <>
-                    <div className="text-[16px] font-bold text-emerald-300 leading-tight mt-0.5 tabular-nums">
+                    <div className="text-[16px] font-bold text-[var(--mp-hud-success)] leading-tight mt-0.5 tabular-nums">
                       {vm.prevHour.cph > 0 ? formatOneDecimal(vm.prevHour.cph) : '—'}
-                      <span className="text-[10px] font-normal text-slate-300 ml-0.5">{t('fishingOverlay.unitPerHour')}</span>
+                      <span className="text-caption font-normal text-[var(--mp-hud-secondary)] ml-0.5">{t('fishingOverlay.unitPerHour')}</span>
                     </div>
-                    <div className="text-[10px] text-slate-400 tabular-nums">
+                    <div className="text-caption text-[var(--mp-hud-muted)] tabular-nums">
                       {t('fishingOverlay.prevHourMeta', { catches: vm.prevHour.catches, mins: vm.prevHour.activeMins })}
                     </div>
                   </>
                 ) : (
-                  <div className="text-[11px] text-slate-500 mt-1">{t('fishingOverlay.prevHourEmpty')}</div>
+                  <div className="text-xs text-[var(--mp-hud-muted)] mt-1">{t('fishingOverlay.prevHourEmpty')}</div>
                 )}
               </div>
 
               <div>
-                <div className="flex items-center gap-1.5 text-[10px]">
-                  <span className="font-semibold text-amber-300">{t('fishingOverlay.estimateBadge')}</span>
-                  <span className="text-slate-400">
+                <div className="flex items-center gap-1.5 text-caption">
+                  <span className="font-semibold text-[var(--mp-hud-warning)]">{t('fishingOverlay.estimateBadge')}</span>
+                  <span className="text-[var(--mp-hud-muted)]">
                     {t('fishingOverlay.curHourLabel', { range: vm.curHour ? vm.curHour.rangeLabel : t('fishingOverlay.noRecord') })}
                   </span>
                 </div>
                 {vm.curHour ? (
                   <>
-                    <div className="text-[16px] font-bold text-amber-300 leading-tight mt-0.5 tabular-nums">
+                    <div className="text-[16px] font-bold text-[var(--mp-hud-warning)] leading-tight mt-0.5 tabular-nums">
                       {vm.curHour.cph > 0 ? formatOneDecimal(vm.curHour.cph) : '—'}
-                      <span className="text-[10px] font-normal text-slate-300 ml-0.5">{t('fishingOverlay.unitPerHour')}</span>
+                      <span className="text-caption font-normal text-[var(--mp-hud-secondary)] ml-0.5">{t('fishingOverlay.unitPerHour')}</span>
                     </div>
-                    <div className="text-[10px] text-slate-400 tabular-nums">
+                    <div className="text-caption text-[var(--mp-hud-muted)] tabular-nums">
                       {t('fishingOverlay.curHourMeta', { catches: vm.curHour.catches, mins: vm.curHour.elapsedMins })}
                     </div>
                   </>
                 ) : (
-                  <div className="text-[11px] text-slate-500 mt-1">{t('fishingOverlay.curHourEmpty')}</div>
+                  <div className="text-xs text-[var(--mp-hud-muted)] mt-1">{t('fishingOverlay.curHourEmpty')}</div>
                 )}
               </div>
             </div>
@@ -561,8 +561,8 @@ function ClassicFishingOverlay({ config, stats, nowTick, setConfig, toggleClickT
 
           {/* 6点后每小时实际 */}
           {vm.hourlySlots.length > 0 && (
-            <div className="border-t border-white/10 pt-2">
-              <div className="flex items-center justify-between text-[10px] text-slate-400 mb-1.5">
+            <div className="border-t border-[var(--mp-hud-border)] pt-2">
+              <div className="flex items-center justify-between text-caption text-[var(--mp-hud-muted)] mb-1.5">
                 <span>{t('fishingOverlay.hourlyTitle')}</span>
                 <span>
                   {firstHourLabel ? t('fishingOverlay.hourlySince', { hour: firstHourLabel }) : ''}
@@ -573,15 +573,15 @@ function ClassicFishingOverlay({ config, stats, nowTick, setConfig, toggleClickT
                 {vm.hourlySlots.slice(-6).map((slot) => (
                   <div
                     key={slot.hourKey}
-                    className={`flex items-center gap-2 rounded-md border px-2 py-1 text-[11px] tabular-nums ${
+                    className={`flex items-center gap-2 rounded-md border px-2 py-1 text-xs tabular-nums ${
                       slot.isCurrent
-                        ? 'border-amber-400/35 bg-amber-400/10'
-                        : 'border-white/10 bg-white/5'
+                        ? 'border-[var(--mp-hud-warning-border)] bg-[var(--mp-hud-warning-bg)]'
+                        : 'border-[var(--mp-hud-border)] bg-[var(--mp-hud-panel)]'
                     }`}
                   >
-                    <span className="text-slate-400">{slot.label}</span>
-                    <span className="font-semibold text-white">{slot.catches} {t('fishingOverlay.unitFish')}</span>
-                    <span className={slot.isCurrent ? 'font-bold text-amber-300' : 'font-bold text-rose-300'}>
+                    <span className="text-[var(--mp-hud-muted)]">{slot.label}</span>
+                    <span className="font-semibold text-[var(--mp-hud-text)]">{slot.catches} {t('fishingOverlay.unitFish')}</span>
+                    <span className={slot.isCurrent ? 'font-bold text-[var(--mp-hud-warning)]' : 'font-bold text-[var(--mp-hud-danger)]'}>
                       {slot.cph > 0 ? formatOneDecimal(slot.cph) : '—'}
                     </span>
                   </div>
@@ -591,46 +591,46 @@ function ClassicFishingOverlay({ config, stats, nowTick, setConfig, toggleClickT
           )}
 
           {/* 稀有度分布条 */}
-          <div className="border-t border-white/10 pt-2">
+          <div className="border-t border-[var(--mp-hud-border)] pt-2">
             <div className="flex items-center gap-2.5">
-              <span className="text-[10px] text-slate-400 shrink-0">{t('fishingOverlay.rarityLabel')}</span>
-              <div className="h-2 flex-1 overflow-hidden rounded-full bg-white/10 flex">
+              <span className="text-caption text-[var(--mp-hud-muted)] shrink-0">{t('fishingOverlay.rarityLabel')}</span>
+              <div className="h-2 flex-1 overflow-hidden rounded-full bg-[var(--mp-hud-control)] flex">
                 {vm.rarityCounts.total > 0 && (
                   <>
                     {goldPct > 0 && (
-                      <div style={{ width: `${Math.max(goldPct, 1.5)}%` }} className="bg-amber-400 h-full" />
+                      <div style={{ width: `${Math.max(goldPct, 1.5)}%` }} className="bg-[var(--mp-hud-gold)] h-full" />
                     )}
                     {purplePct > 0 && (
-                      <div style={{ width: `${Math.max(purplePct, 1.5)}%` }} className="bg-purple-400 h-full" />
+                      <div style={{ width: `${Math.max(purplePct, 1.5)}%` }} className="bg-[var(--mp-hud-purple)] h-full" />
                     )}
                     {normalPct > 0 && (
-                      <div style={{ width: `${normalPct}%` }} className="bg-slate-400/55 h-full" />
+                      <div style={{ width: `${normalPct}%` }} className="bg-[var(--mp-hud-muted)]/60 h-full" />
                     )}
                   </>
                 )}
               </div>
             </div>
-            <div className="flex items-center gap-3 mt-1 text-[11px] tabular-nums pl-11">
+            <div className="flex items-center gap-3 mt-1 text-xs tabular-nums pl-11">
               <span>
-                {t('fishingOverlay.goldLabel')} <strong className="text-amber-300">{vm.rarityCounts.gold}</strong> {t('fishingOverlay.unitFish')}
+                {t('fishingOverlay.goldLabel')} <strong className="text-[var(--mp-hud-gold)]">{vm.rarityCounts.gold}</strong> {t('fishingOverlay.unitFish')}
               </span>
               <span>
-                {t('fishingOverlay.purpleLabel')} <strong className="text-purple-300">{vm.rarityCounts.purple}</strong> {t('fishingOverlay.unitFish')}
+                {t('fishingOverlay.purpleLabel')} <strong className="text-[var(--mp-hud-purple)]">{vm.rarityCounts.purple}</strong> {t('fishingOverlay.unitFish')}
               </span>
               {vm.rarityCounts.radiant > 0 && (
                 <span>
-                  {t('fishingOverlay.radiantLabel')} <strong className="text-fuchsia-300">{vm.rarityCounts.radiant}</strong> {t('fishingOverlay.unitFish')}
+                  {t('fishingOverlay.radiantLabel')} <strong className="text-[var(--mp-hud-radiant)]">{vm.rarityCounts.radiant}</strong> {t('fishingOverlay.unitFish')}
                 </span>
               )}
               <span>
-                {t('fishingOverlay.normalLabel')} <strong className="text-slate-200">{vm.rarityCounts.normal}</strong> {t('fishingOverlay.unitFish')}
+                {t('fishingOverlay.normalLabel')} <strong className="text-[var(--mp-hud-secondary)]">{vm.rarityCounts.normal}</strong> {t('fishingOverlay.unitFish')}
               </span>
             </div>
           </div>
 
           {/* 今日鱼种双栏明细 */}
-          <div className="border-t border-white/10 pt-2">
-            <div className="flex items-center justify-between text-[10px] text-slate-400 mb-1.5">
+          <div className="border-t border-[var(--mp-hud-border)] pt-2">
+            <div className="flex items-center justify-between text-caption text-[var(--mp-hud-muted)] mb-1.5">
               <span>
                 {t('fishingOverlay.todaySpecies', { species: vm.speciesCount, catches: vm.totalCatches })}
               </span>
@@ -651,13 +651,13 @@ function ClassicFishingOverlay({ config, stats, nowTick, setConfig, toggleClickT
                 </div>
               </div>
             ) : (
-              <div className="py-2 text-center text-[11px] text-slate-400">
+              <div className="py-2 text-center text-xs text-[var(--mp-hud-muted)]">
                 {t('fishingOverlay.emptyToday')}
               </div>
             )}
 
             {hiddenSpeciesCount > 0 && (
-              <div className="text-right text-[10px] text-slate-400 mt-1">
+              <div className="text-right text-caption text-[var(--mp-hud-muted)] mt-1">
                 {t('fishingOverlay.moreSpeciesHint', { n: hiddenSpeciesCount })}
               </div>
             )}
@@ -665,34 +665,34 @@ function ClassicFishingOverlay({ config, stats, nowTick, setConfig, toggleClickT
 
           {/* 最新上鱼底栏 */}
           {vm.lastCatch && (
-            <div className="flex items-center justify-between gap-2 border-t border-white/10 pt-2 text-[11px] tabular-nums">
+            <div className="flex items-center justify-between gap-2 border-t border-[var(--mp-hud-border)] pt-2 text-xs tabular-nums">
               <div className="flex items-center gap-2 min-w-0">
-                <span className="rounded bg-amber-400/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-300 shrink-0">
+                <span className="rounded bg-[var(--mp-hud-gold-bg)] px-1.5 py-0.5 text-caption font-bold text-[var(--mp-hud-gold)] shrink-0">
                   {t('fishingOverlay.latestBadge')}
                 </span>
-                <span className="text-slate-400 shrink-0">{vm.lastCatch.timeLabel}</span>
+                <span className="text-[var(--mp-hud-muted)] shrink-0">{vm.lastCatch.timeLabel}</span>
                 <span
                   className={`truncate font-semibold ${
                     vm.lastCatch.rarity === 'gold'
-                      ? 'text-amber-300'
+                      ? 'text-[var(--mp-hud-gold)]'
                       : vm.lastCatch.rarity === 'purple'
-                        ? 'text-purple-300'
-                        : 'text-slate-100'
+                        ? 'text-[var(--mp-hud-purple)]'
+                        : 'text-[var(--mp-hud-text)]'
                   }`}
                 >
                   {localizedCreatureName(vm.lastCatch.name, uiLanguage(i18n.language))}
                 </span>
                 {vm.lastCatch.radiant && (
-                  <span className="rounded bg-fuchsia-500/25 px-1 py-0.5 text-[9px] font-semibold text-fuchsia-200 shrink-0">
+                  <span className="rounded bg-[var(--mp-hud-radiant-bg)] px-1 py-0.5 text-caption font-semibold text-[var(--mp-hud-radiant)] shrink-0">
                     {t('fishingOverlay.radiantShort')}
                   </span>
                 )}
                 {vm.lastCatch.castNo > 0 && (
-                  <span className="text-slate-400 shrink-0">{t('fishingOverlay.castNo', { n: vm.lastCatch.castNo })}</span>
+                  <span className="text-[var(--mp-hud-muted)] shrink-0">{t('fishingOverlay.castNo', { n: vm.lastCatch.castNo })}</span>
                 )}
               </div>
               {config.clickThroughLocked && (
-                <span className="text-[10px] text-amber-300/80 shrink-0">{t('fishingOverlay.lockedAltHint')}</span>
+                <span className="text-caption text-[var(--mp-hud-warning)] shrink-0">{t('fishingOverlay.lockedAltHint')}</span>
               )}
             </div>
           )}

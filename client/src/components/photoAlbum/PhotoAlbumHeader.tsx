@@ -67,6 +67,8 @@ export function PhotoAlbumHeader({
 }: PhotoAlbumHeaderProps) {
   const { t } = useTranslation();
 
+  const activeUid = activeAccount?.uid.trim() ?? '';
+  const displayedUid = revealUid ? activeUid : maskUid(activeUid);
   const accountOptions = useMemo(
     () =>
       accounts.map((acc) => ({
@@ -116,7 +118,7 @@ export function PhotoAlbumHeader({
             options={sources}
             onChange={(value) => onSourceChange(value as PhotoAlbumSource)}
             ariaLabel={t('photoAlbum.source')}
-            triggerClassName="max-w-[160px] !text-body"
+            triggerClassName="mp-control-sm max-w-[160px]"
             align="start"
           />
         ) : (
@@ -139,6 +141,15 @@ export function PhotoAlbumHeader({
           >
             {t('photoAlbum.readOnlyBadge')}
           </StatusBadge>
+          {accounts.length > 0 && displayedUid !== activeUid && (
+            <StatusBadge
+              tone="accent"
+              icon={<ShieldCheck className="h-3 w-3 shrink-0" />}
+              tooltip={t('photoAlbum.uidPrivacyStatus')}
+            >
+              {t('photoAlbum.uidMaskedStatus')}
+            </StatusBadge>
+          )}
           {totalCount > 0 && (
             <span className="hidden lg:inline text-xs text-text-muted tabular-nums shrink-0">
               {t('photoAlbum.photoCountPill', { count: totalCount })}
@@ -159,7 +170,7 @@ export function PhotoAlbumHeader({
               onChange={onSelectFolder}
               disabled={exporting}
               ariaLabel={t('photoAlbum.folder')}
-              triggerClassName="max-w-[clamp(100px,16vw,230px)] !text-body"
+              triggerClassName="mp-control-sm max-w-[clamp(100px,16vw,230px)]"
               minMenuWidth={320}
             />
           )}
@@ -173,13 +184,13 @@ export function PhotoAlbumHeader({
                   onChange={onSelectAccount}
                   ariaLabel={t('photoAlbum.accountSelectLabel')}
                   triggerLeading={<UserRound className="h-3.5 w-3.5 text-text-muted shrink-0" />}
-                  triggerClassName="!text-body !px-2.5"
+                  triggerClassName="mp-control-sm"
                   minMenuWidth={180}
                 />
               ) : (
                 <span className="inline-flex items-center gap-1.5 h-[var(--mp-control-height)] px-2.5 rounded-md border border-border bg-bg-elevated text-body font-mono text-text-secondary tabular-nums">
                   <UserRound className="h-3.5 w-3.5 text-text-muted shrink-0" />
-                  <span>{revealUid ? activeAccount?.uid : maskUid(activeAccount?.uid ?? '')}</span>
+                  <span>{displayedUid}</span>
                 </span>
               )}
               <Button

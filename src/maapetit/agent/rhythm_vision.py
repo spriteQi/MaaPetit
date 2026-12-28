@@ -54,7 +54,7 @@ from maapetit.agent import video_annotations
 
 from maapetit.agent.img_types import Frame
 from maapetit.agent.daily.runtime import RESOURCE
-from maapetit.agent.game_view import REFERENCE_SIZE, scale_vertical_roi
+from maapetit.agent.game_view import REFERENCE_SIZE, panel_roi, resolve_display_scales, scale_vertical_roi
 from maapetit.agent.rhythm_report import RhythmSessionReport
 
 if TYPE_CHECKING:
@@ -329,12 +329,14 @@ class RhythmVision:
         image_root: Path = RESOURCE / "image" / "rhythm",
         *,
         vertical_scale_fn: Callable[[], float] | None = None,
+        horizontal_scale_fn: Callable[[], float] | None = None,
     ):
         self._image_root = image_root
         self._vertical_scale = vertical_scale_fn or (lambda: 1.0)
+        self._horizontal_scale_fn = horizontal_scale_fn
         self._listen_tpl = _load_rgba_template(image_root / "banner_listen.png")
         self._play_tpl = _load_rgba_template(image_root / "banner_play.png")
-        self._banner_scale = 1.0
+        self._banner_scale = (1.0, 1.0)
         self._scaled_banners = (self._listen_tpl, self._play_tpl)
         self._host_tpls: dict[str, list[Frame]] = {}
         self._primary_tpls: dict[str, Frame] = {}
@@ -357,6 +359,10 @@ class RhythmVision:
             and all(pose in self._host_tpls for pose in ("IDLE", "A", "W", "D"))
         )
 
+    def _scales(self) -> tuple[float, float]:
+        """Current ``(vertical, horizontal)`` residual squeeze of the normalized frames."""
+        return resolve_display_scales(self._vertical_scale, self._horizontal_scale_fn)
+
     @staticmethod
     def _match_masked_roi(
         frame: Frame,
@@ -375,22 +381,26 @@ class RhythmVision:
         return float(cv2.minMaxLoc(valid)[1])
 
     @staticmethod
-    def _banner_roi(roi: tuple[int, int, int, int], scale: float) -> tuple[int, int, int, int]:
+    def _banner_roi(
+        roi: tuple[int, int, int, int], scale: float, horizontal_scale: float = 1.0,
+    ) -> tuple[int, int, int, int]:
         # The banner is above the stage center. Cover both the top- and center-anchored positions.
         x, top_y, w, top_h = scale_vertical_roi(roi, scale, anchor_y=0, pad_y=3)
         _, center_y, _, center_h = scale_vertical_roi(roi, scale, anchor_y=360, pad_y=3)
         y = min(top_y, center_y)
-        return (x, y, w, max(top_y + top_h, center_y + center_h) - y)
+        box = (x, y, w, max(top_y + top_h, center_y + center_h) - y)
+        # Ultrawide squeezes centered UI horizontally about the screen centre.
+        return panel_roi(box, horizontal_scale)
 
     @staticmethod
     def _scale_banner(
-        template: tuple[Frame, Frame], scale: float,
+        template: tuple[Frame, Frame], scale: float, horizontal_scale: float = 1.0,
     ) -> tuple[Frame, Frame]:
-        if scale == 1.0:
+        if scale == 1.0 and horizontal_scale == 1.0:
             return template
         bgr, mask = template
         h, w = bgr.shape[:2]
-        size = (w, max(1, round(h * scale)))
+        size = (max(1, round(w * horizontal_scale)), max(1, round(h * scale)))
         return (
             cv2.resize(bgr, size, interpolation=cv2.INTER_LINEAR),
             cv2.resize(mask, size, interpolation=cv2.INTER_NEAREST),
@@ -400,17 +410,18 @@ class RhythmVision:
         """Read the phase color after session entry or before strict template matching."""
         if frame.ndim != 3 or frame.shape[0] < 720 or frame.shape[1] < 1280:
             return None
-        scale = self._vertical_scale()
-        bx, by, bw, bh = self._banner_roi(BANNER_COLOR_ROI, scale)
+        scale, hscale = self._scales()
+        bx, by, bw, bh = self._banner_roi(BANNER_COLOR_ROI, scale, hscale)
         crop = frame[by : by + bh, bx : bx + bw]
         b = crop[:, :, 0]
         g = crop[:, :, 1]
         r = crop[:, :, 2]
+        area_scale = scale * hscale
         yellow = int(((r > 210) & (g > 180) & (b < 125)).sum())
-        if yellow >= PLAY_BANNER_YELLOW_MIN * scale:
+        if yellow >= PLAY_BANNER_YELLOW_MIN * area_scale:
             return "PLAY"
         white = int(((r > 220) & (g > 220) & (b > 220)).sum())
-        if white >= LISTEN_BANNER_WHITE_MIN * scale:
+        if white >= LISTEN_BANNER_WHITE_MIN * area_scale:
             return "LISTEN"
         return None
 
@@ -419,13 +430,13 @@ class RhythmVision:
         fast = self.detect_banner_fast(frame)
         if fast is None:
             return None
-        scale = self._vertical_scale()
-        if scale != self._banner_scale:
+        scale, hscale = self._scales()
+        if (scale, hscale) != self._banner_scale:
             self._scaled_banners = (
-                self._scale_banner(self._listen_tpl, scale) if self._listen_tpl is not None else None,
-                self._scale_banner(self._play_tpl, scale) if self._play_tpl is not None else None,
+                self._scale_banner(self._listen_tpl, scale, hscale) if self._listen_tpl is not None else None,
+                self._scale_banner(self._play_tpl, scale, hscale) if self._play_tpl is not None else None,
             )
-            self._banner_scale = scale
+            self._banner_scale = (scale, hscale)
         listen, play = self._scaled_banners
         candidates = (("LISTEN", LISTEN_BANNER_ROI, listen), ("PLAY", PLAY_BANNER_ROI, play))
         if fast == "PLAY":
@@ -433,7 +444,7 @@ class RhythmVision:
         for phase, roi, template in candidates:
             if template is None:
                 continue
-            banner = self._banner_roi(roi, scale)
+            banner = self._banner_roi(roi, scale, hscale)
             score = self._match_masked_roi(frame, banner, template)
             if score >= BANNER_MATCH_THRESHOLD:
                 video_annotations.publish_frame_boxes(
@@ -450,10 +461,13 @@ class RhythmVision:
         pad = HOST_POSE_SEARCH_PAD
         center_x = REFERENCE_SIZE[0] // 2
         # The stage camera preserves its vertical field of view. Normalizing 16:10 stretches
-        # the character horizontally about the screen center while keeping its height.
-        scale = self._vertical_scale()
-        left = round(center_x + (x - pad - center_x) / scale)
-        right = round(center_x + (x + w + pad - center_x) / scale)
+        # the character horizontally about the screen center, while 21:9 squeezes it; both
+        # keep its height. Map the x offsets by horizontal_scale / vertical_scale, then
+        # resize the crop back to the template's natural proportions.
+        scale, hscale = self._scales()
+        x_factor = hscale / scale
+        left = round(center_x + (x - pad - center_x) * x_factor)
+        right = round(center_x + (x + w + pad - center_x) * x_factor)
         crop = frame[y - pad:y + h + pad, left:right]
         if crop.shape[1] != w + 2 * pad:
             return cv2.resize(crop, (w + 2 * pad, h + 2 * pad), interpolation=cv2.INTER_LINEAR)

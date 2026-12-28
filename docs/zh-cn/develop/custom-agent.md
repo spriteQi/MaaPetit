@@ -211,11 +211,11 @@ import maapetit.agent.recognition.demo_badge
 - **逻辑按键优先**：打开手机、地图、背包、交互、跳跃和对话推进时，统一调用 `runtime.press_key("phone")`、`"map"`、`"backpack"`、`"interact"`、`"skip"` 等逻辑动作或读取 `game_keys.py`，不要将默认键 `'m'`、`'e'`、`'f'` 硬编码进业务逻辑。
 - **分辨率与视口基准**：`petit_windows` 控制器的 `display_short_side` 为 `720`。在 `Windowed16x9` 下截图尺寸固定为 `1280x720`；在 `Fullscreen16x10` 下截图保留原生分辨率（如 `1920x1200` 或 `2560x1600`）。计算 HUD 裁剪框或点击点时，应使用 `game_view.py` 提供的视口换算工具或基于 `frame.shape` 按锚点比例映射，不要在代码里假定帧高度永远等于 `720`。
 
-### 4. 复用 `navigation/` 六模块
+### 4. 复用 `navigation/` 寻路与定位组件
 
 涉及 3D 场景跑图或相机旋转时，直接复用 `navigation/` 下的既有组件，不要重复造轮子：
 
-- 目标信标视觉追踪使用 `beacon_nav.py` 与 `controller.py`。
+- 目标信标视觉追踪使用 `beacon_nav.py` 与 `navigation/controller.py`。
 - 野外或海岸方位迷失时调用 `map_return.py` 的 `M` 地图多环定位与方位解算。
 - 大角度掉头使用 `smooth_turn.py` 的 S-curve 平滑转镜伺服（该模块保持零 `cv2`/`numpy` 依赖，便于纯逻辑单测）。
 - 鱼塘贴岸巡逻可选用 `water_edge.py` 规划贴岸路线，由 `inland_lake_fishing.py` 的寻路策略调用，默认仍使用白线规划。
@@ -234,3 +234,10 @@ import maapetit.agent.recognition.demo_badge
 - 用 `with GameAudioCapture(...)` 或在动作的 `finally` 中调用 `stop()` 释放音频设备；读块用 `reader.read(timeout=0.05)`，等待粒度满足停止信号的响应要求。
 - 读块循环同时检查 `capture.running` 与停止信号。采集中断不会抛异常，原因在 `capture.error` 中，请写入任务日志。
 - 识别计算放在动作自己的线程里，采集线程只负责切块。时间戳语义、性能与隐私边界见 [游戏音频采集](game-audio.md)。
+
+### 7. 复用 `file_io` 执行原子 JSON 写入与跨进程文件锁
+
+需要读写跨进程共享的 JSON 状态或账本文件（例如与 Rust 宿主或多实例共用的记录）时，统一复用 `file_io.py`，不要在业务模块中自行编写平台文件锁或直接覆写目标文件：
+
+- **原子读写**：使用 `read_json` / `write_json`，写入会经临时文件 `fsync` 后原子替换（Windows 侧包含短暂权限冲突退避），避免中途崩溃或并发读取产生残缺 JSON。
+- **跨进程锁**：使用 `process_file_lock(path, ...)` 获取排他锁（Windows 调用 `msvcrt.locking`，POSIX 调用 `fcntl.flock`）。与 Rust 侧共享空锁文件时传 `marker=False`，需要把 Windows 锁获取失败转为领域异常时通过 `on_windows_error` 注入转换回调（参考 `account_state.py`、`cuisine_record.py`、`stats_ledger.py`）。

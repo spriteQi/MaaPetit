@@ -51,7 +51,8 @@ export function GiftTagPeek({ tag, label, onClose, living, onOpenLiving }: Props
     <ModalPortal>
       {/* z-[160]：与 RecipePeekCard 一样压在 HandbookModal(130) 与 DialogFrame(150) 之上。 */}
       <div
-        className="fixed inset-0 z-[160] grid place-items-center bg-black/50 p-4"
+        className="fixed inset-x-0 bottom-0 top-[var(--mp-titlebar-height,0px)] z-[160] grid place-items-center p-4"
+        style={{ backgroundColor: 'var(--color-backdrop, rgba(15, 23, 42, 0.36))' }}
         onMouseDown={(event) => {
           if (event.target === event.currentTarget) onClose();
         }}
@@ -63,7 +64,7 @@ export function GiftTagPeek({ tag, label, onClose, living, onOpenLiving }: Props
           aria-label={title}
           tabIndex={-1}
           data-gift-tag-peek={tag.name}
-          className="flex max-h-[80vh] w-full max-w-xl flex-col gap-3 rounded-2xl border border-border bg-bg-secondary p-4 text-text-primary shadow-2xl"
+          className="mxu-overlay-surface flex max-h-[80vh] w-full max-w-xl flex-col gap-3 rounded-xl border border-border bg-bg-elevated p-4 text-text-primary shadow-[var(--mp-shadow-dialog)] outline-none"
         >
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">

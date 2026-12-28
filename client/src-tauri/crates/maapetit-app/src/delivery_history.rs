@@ -3,7 +3,7 @@ use maapetit_config::AppConfigState;
 use maapetit_notification::{ChannelDeliveryResult, DeliveryEvidence, NotificationConfig};
 use serde::Serialize;
 use std::{
-    collections::{hash_map::RandomState, VecDeque},
+    collections::{hash_map::RandomState, HashMap, VecDeque},
     hash::BuildHasher,
     path::{Path, PathBuf},
     sync::{LazyLock, Mutex, MutexGuard},
@@ -12,6 +12,7 @@ use uuid::Uuid;
 
 const MAX_REQUESTS_PER_LIST: usize = 100;
 const MAX_CHANNELS_PER_REQUEST: usize = 64;
+const MAX_HISTORY_SCOPES: usize = 64;
 static KEY: LazyLock<RandomState> = LazyLock::new(RandomState::new);
 static HISTORY: LazyLock<Mutex<History>> = LazyLock::new(Default::default);
 
@@ -99,9 +100,16 @@ struct Entry {
 }
 
 #[derive(Default)]
+struct ScopeHistory {
+    automatic: VecDeque<Entry>,
+    tests: VecDeque<Entry>,
+    last_touch: u64,
+}
+
+#[derive(Default)]
 struct History {
-    automatic: VecDeque<(PathBuf, Entry)>,
-    tests: VecDeque<(PathBuf, Entry)>,
+    scopes: HashMap<PathBuf, ScopeHistory>,
+    clock: u64,
 }
 
 #[derive(Serialize)]
@@ -112,13 +120,32 @@ pub struct DeliveryHistorySnapshot {
 }
 
 impl History {
+    fn touch_scope(&mut self, scope: &Path) -> &mut ScopeHistory {
+        self.clock = self.clock.saturating_add(1);
+        let tick = self.clock;
+        if !self.scopes.contains_key(scope) && self.scopes.len() >= MAX_HISTORY_SCOPES {
+            if let Some(oldest) = self
+                .scopes
+                .iter()
+                .min_by_key(|(_, bucket)| bucket.last_touch)
+                .map(|(path, _)| path.clone())
+            {
+                self.scopes.remove(&oldest);
+            }
+        }
+        let bucket = self.scopes.entry(scope.to_owned()).or_default();
+        bucket.last_touch = tick;
+        bucket
+    }
+
     fn insert(&mut self, scope: &Path, entry: Entry) {
+        let bucket = self.touch_scope(scope);
         let list = if matches!(entry.source, Source::Test) {
-            &mut self.tests
+            &mut bucket.tests
         } else {
-            &mut self.automatic
+            &mut bucket.automatic
         };
-        list.push_front((scope.to_owned(), entry));
+        list.push_front(entry);
         list.truncate(MAX_REQUESTS_PER_LIST);
     }
 
@@ -129,11 +156,14 @@ impl History {
         now: i64,
         results: Option<&[ChannelDeliveryResult]>,
     ) {
-        let Some((_, entry)) = self
+        let Some(bucket) = self.scopes.get_mut(scope) else {
+            return;
+        };
+        let Some(entry) = bucket
             .automatic
             .iter_mut()
-            .chain(&mut self.tests)
-            .find(|(owner, entry)| owner == scope && entry.request_id == request_id)
+            .chain(&mut bucket.tests)
+            .find(|entry| entry.request_id == request_id)
         else {
             return;
         };
@@ -168,16 +198,15 @@ impl History {
     }
 
     fn snapshot(&self, scope: &Path) -> DeliveryHistorySnapshot {
-        let list = |entries: &VecDeque<(PathBuf, Entry)>| {
-            entries
-                .iter()
-                .filter(|(owner, _)| owner == scope)
-                .map(|(_, entry)| entry.clone())
-                .collect()
-        };
-        DeliveryHistorySnapshot {
-            automatic: list(&self.automatic),
-            tests: list(&self.tests),
+        match self.scopes.get(scope) {
+            Some(bucket) => DeliveryHistorySnapshot {
+                automatic: bucket.automatic.iter().cloned().collect(),
+                tests: bucket.tests.iter().cloned().collect(),
+            },
+            None => DeliveryHistorySnapshot {
+                automatic: Vec::new(),
+                tests: Vec::new(),
+            },
         }
     }
 }
@@ -426,5 +455,24 @@ mod tests {
         assert!(!text.contains(key));
         assert!(!text.contains("scm-target"));
         drop(config);
+    }
+
+    #[test]
+    fn separate_host_scopes_do_not_evict_each_other() {
+        let host_a = Path::new("host-a");
+        let host_b = Path::new("host-b");
+        let mut history = History::default();
+        for _ in 0..MAX_REQUESTS_PER_LIST {
+            history.insert(host_a, request(host_a, Source::Completed));
+            history.insert(host_a, request(host_a, Source::Test));
+        }
+        for _ in 0..MAX_REQUESTS_PER_LIST {
+            history.insert(host_b, request(host_b, Source::Completed));
+            history.insert(host_b, request(host_b, Source::Test));
+        }
+        assert_eq!(history.snapshot(host_a).automatic.len(), MAX_REQUESTS_PER_LIST);
+        assert_eq!(history.snapshot(host_a).tests.len(), MAX_REQUESTS_PER_LIST);
+        assert_eq!(history.snapshot(host_b).automatic.len(), MAX_REQUESTS_PER_LIST);
+        assert_eq!(history.snapshot(host_b).tests.len(), MAX_REQUESTS_PER_LIST);
     }
 }

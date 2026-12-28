@@ -923,6 +923,24 @@ class CoastalFishingCustomStopTests(unittest.TestCase):
                 clock.advance_active(61.0)
                 self.assertEqual(controller.timed_stop(), expected)
 
+    def test_no_catch_reason_label_settles_with_structured_code(self) -> None:
+        policy = fishing_stop.parse_fishing_stop_policy({"no_catch_stop_minutes": 5}, mode="coastal")
+        controller = fishing_stop.FishingStopController(policy, now_fn=lambda: 0.0)
+        label = controller.no_catch_reason_label()
+        self.assertEqual(label, "连续 5 分钟未有鱼获")
+        self.assertEqual(
+            fishing_stop.settled_reason("completed", label),
+            {"reason_code": "no_catch", "reason_value": 5},
+        )
+        self.assertEqual(
+            fishing_stop.settled_reason("stopped", label),
+            {"reason_code": "no_catch", "reason_value": 5},
+        )
+        self.assertEqual(
+            fishing_stop.settled_reason("failed", label),
+            {"reason_code": "unknown"},
+        )
+
     def test_coastal_legacy_max_catches_preserved(self) -> None:
         clock = _FakeClock()
         result, _runtime, _adapter, stats = self._run_coastal(

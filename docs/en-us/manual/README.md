@@ -37,7 +37,7 @@ Read the first two pages once during initial setup, then jump straight to the fe
 | [Planning Workbenches](features/workbenches.md) | 17 crops & N-P-K compost calculator, 13 flower families & layout solver, and 165 cooking recipes & pantry matcher |
 | [Notifications and Troubleshooting](notifications.md) | Channels, task alerts and delivery history |
 | [Settings, Themes & Updates](settings.md) | UI languages, 8 accent colors, game keybinds, local web server (`12701`), incremental updates, and diagnostics |
-| [AI Assistant & MCP Setup](ai-assistant.md) | Connect Claude Code or Codex via local stdio MCP (`ai/mcp_server.py`) for setup inspection and backed-up edits |
+| [AI Assistant & MCP Setup](ai-assistant.md) | Connect Claude Code or Codex via local stdio MCP (`python -m maapetit.mcp`) for setup inspection and backed-up edits |
 | [FAQ & Troubleshooting](faq.md) | Solutions for runtime errors, black captures, blocked input, HDR color shifts, fishing misses, and log export |
 | [MaaPetit User Agreement](user-agreement.md) | Terms for official builds, `AGPL-3.0-only` license boundaries, local operation scope, automatic updates, and community rules |
 | [MaaPetit Risk Disclaimer](risk-disclaimer.md) | Account penalty risks, irreversible automated actions, emergency stop hotkeys, third-party tool warnings, and liability boundaries |

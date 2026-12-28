@@ -1,0 +1,1 @@
+- 为外部通知回执补充阶段、分段计数与 `safeErrorCode` 封闭白名单校验，畸形证据统一降级为 `unknown` @CoffeeRong

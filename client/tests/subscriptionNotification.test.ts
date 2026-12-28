@@ -1,3 +1,4 @@
+import { evidence } from './deliveryEvidence';
 import { invoke } from '@tauri-apps/api/core';
 import { afterEach, expect, it, vi } from 'vitest';
 import { beginSubscriptionNotification, createSubscriptionService } from '@/services/subscriptionNotification';
@@ -33,7 +34,7 @@ it.each([
   expect(automaticWeixin()?.id).toBe('bound');
 
   const recipient = { id: 'bound', type: 'clawbotLive' };
-  const receipt = { ...recipient, safeErrorCode, success: false, status: 'failed', error: null };
+  const receipt = { ...evidence(false), ...recipient, safeErrorCode, success: false, status: 'failed', error: null };
   vi.mocked(invoke)
     .mockResolvedValueOnce({ token: 'plan', recipients: [recipient] })
     .mockResolvedValueOnce([receipt]);
@@ -47,7 +48,7 @@ it.each([
 
 it('settles an old plan without suspending a resumed WeChat recipient with the same ID', async () => {
   const recipient = { id: 'bound', type: 'clawbotLive' };
-  const receipt = { ...recipient, safeErrorCode: 'weixin_revoked', success: false, status: 'failed', error: null };
+  const receipt = { ...evidence(false), ...recipient, safeErrorCode: 'weixin_revoked', success: false, status: 'failed', error: null };
   setWeixinSession(recipient.id, true);
   vi.mocked(invoke)
     .mockResolvedValueOnce({ token: 'old', recipients: [recipient] })
@@ -62,7 +63,7 @@ it('settles an old plan without suspending a resumed WeChat recipient with the s
 
 it('keeps recorded outcomes in host history when the plan has a request ID', async () => {
   const recipient = { id: 'test-hook', type: 'customWebhook' };
-  const receipt = { ...recipient, success: false, status: 'unknown', error: null };
+  const receipt = { ...evidence(false), ...recipient, success: false, status: 'unknown', error: null };
   vi.mocked(invoke)
     .mockResolvedValueOnce({ token: 'plan', requestId: 'host-request', recipients: [recipient] })
     .mockResolvedValueOnce([receipt]);
@@ -77,7 +78,7 @@ it('keeps recorded outcomes in host history when the plan has a request ID', asy
 it.each([false, true])('settles mixed receipts independently of reply order (reverse %s)', async reverse => {
   const recipients = ['__legacy_channel_idx_0__', '__explicit__:__legacy_channel_idx_0__']
     .map(id => ({ id, type: 'customWebhook' }));
-  const replies = recipients.map((r, i) => ({ ...r, success: i === 1, status: i ? 'accepted' : 'failed' }));
+  const replies = recipients.map((r, i) => ({ ...evidence(i === 1), ...r, success: i === 1, status: i ? 'accepted' : 'failed' }));
   vi.mocked(invoke).mockResolvedValueOnce({ token: 'p', recipients })
     .mockResolvedValueOnce(reverse ? [...replies].reverse() : replies);
   const plan = await beginSubscriptionNotification('shopping');
@@ -88,7 +89,7 @@ it.each([false, true])('settles mixed receipts independently of reply order (rev
 it('leaves ambiguous old-host receipts unconfirmed', async () => {
   const r = { id: '__legacy_channel_idx_0__', type: 'customWebhook' };
   vi.mocked(invoke).mockResolvedValueOnce({ token: 'p', recipients: [r, r] })
-    .mockResolvedValueOnce([{ ...r, success: false, status: 'failed' }, { ...r, success: true }]);
+    .mockResolvedValueOnce([{ ...evidence(false), ...r, success: false, status: 'failed' }, { ...r, success: true }]);
   const plan = await beginSubscriptionNotification('shopping');
   expect(await plan?.submit('title', 'body')).toMatchObject({
     outcome: 'unconfirmed', receipts: [{ status: 'unknown' }, { status: 'unknown' }],
@@ -140,7 +141,7 @@ it('keeps both targets unconfirmed when conflicting replies omit one target', as
   const b = { id: 'b', type: 'customWebhook' };
   const ipc = vi.fn()
     .mockResolvedValueOnce({ token: 'plan', requestId: 'batch', recipients: [a, b] })
-    .mockResolvedValueOnce([{ ...a, success: false, status: 'failed' }, { ...a, success: true }]);
+    .mockResolvedValueOnce([{ ...evidence(false), ...a, success: false, status: 'failed' }, { ...a, success: true }]);
   const plan = await createSubscriptionService(ipc)('vegetablePrice');
   expect(await plan?.submit('title', 'body')).toMatchObject({
     requestId: 'batch', outcome: 'unconfirmed',
@@ -189,8 +190,8 @@ it.each(['shopping', 'vegetablePrice', 'starOrder'] as const)(
     const chat = { id: 'original', type: 'clawbotLive' };
     const hook = { id: 'hook', type: 'customWebhook' };
     const receipts = [
-      { ...chat, success: false, status: 'failed', safeErrorCode: 'weixin_revoked' },
-      { ...hook, success: true, status: 'accepted' },
+      { ...evidence(false), ...chat, success: false, status: 'failed', safeErrorCode: 'weixin_revoked' },
+      { ...evidence(true), ...hook, success: true, status: 'accepted' },
     ];
     vi.mocked(invoke).mockResolvedValueOnce({ token: 'old', requestId: 'r', recipients: [chat, hook] })
       .mockResolvedValueOnce(receipts);
@@ -208,3 +209,23 @@ it.each(['shopping', 'vegetablePrice', 'starOrder'] as const)(
     expect(finish).not.toHaveBeenCalled();
   },
 );
+
+it('logs sanitized diagnostic counters when any subscription channel fails', async () => {
+  const { loggers } = await import('@/utils/logger');
+  const warn = vi.spyOn(loggers.app, 'warn').mockImplementation(() => {});
+  const qq = { id: 'qq-1', type: 'qqBot' };
+  const ipc = vi.fn()
+    .mockResolvedValueOnce({ token: 'plan', requestId: 'req-fail', recipients: [qq] })
+    .mockResolvedValueOnce([{ ...evidence(false), ...qq, success: false, status: 'failed', safeErrorCode: 'qq_rejected' }]);
+  const plan = await createSubscriptionService(ipc)('shopping');
+  const result = await plan?.submit('title', 'body');
+  expect(result?.outcome).toBe('notAccepted');
+  expect(warn).toHaveBeenCalledWith('notification_batch', {
+    accepted: 0,
+    failed: 1,
+    partial: 0,
+    unknown: 0,
+    not_attempted: 0,
+  });
+  warn.mockRestore();
+});

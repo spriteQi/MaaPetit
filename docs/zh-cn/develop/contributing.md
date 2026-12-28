@@ -34,15 +34,23 @@
 
 ### 提交前必跑自动化检查
 
-在提交 PR 前，请先在本机通过以下命令（详见 [测试、CI 与发布](testing-and-ci.md)）：
+先运行 `uv run --no-project python scripts/release.py check`，再按[测试、CI 与发布](testing-and-ci.md)运行改动涉及的检查。为复杂识别逻辑、过滤规则或状态机补充离线回归测试。
 
-```powershell
-uv run --frozen python scripts/release.py check
-uv run --frozen ty check
-uv run --frozen pytest
-```
+改动 `client/src/` 或 `client/index.html` 中的界面时，在 PR 正文附上打包构建后的实际截图，覆盖受影响的亮暗主题或关键交互状态。纯逻辑改动可单独写一行 `no-ui-change: <具体原因>`，或由维护者添加 `no-screenshot-needed` 或 `no-ui-change` 标签。
 
-若改动涉及 `client/src/` 前端代码，额外运行 `pnpm --dir client test` 与 `pnpm --dir client run build`，并在 PR 描述中**务必附上打包构建后的实际界面截图**；若涉及 `client/src-tauri/` Rust 代码，额外运行 `cargo check --manifest-path client/src-tauri/Cargo.toml --locked` 与 `cargo test`。为新增的复杂识别逻辑、过滤规则或状态机补充对应的 `tests/test_*.py` 离线单测能显著加快合入速度。
+### 设计约定与架构报告
+
+修改模块边界前先读仓库根目录的 [`DESIGN.md`](../../../DESIGN.md)。内部接口可以和调用方一起调整。配置和框架回调在入口解析，等待与重试由一层流程负责，用户停止时让 `TaskStopped` 传播到任务边界。
+
+在 Actions 打开「Architecture」，先看摘要中按规则统计的问题，再下载 `architecture` 构件查看 JSON。报告文件为 `Python.json`、`TypeScript.json`、`Rust-Windows.json` 和 `Rust-Linux.json`。仅 Rust 区分 Windows 与 Linux，Python 与 TypeScript 不分平台。查看对应报告中 `diagnostics` 的 `lint`。摘要和报告均已过滤 `shallow-module` 和 `wide-directory`。Python 函数复杂度另见 `ruff.json`。
+
+处理 `deslop-please` 提示时，先确认涉及的调用关系。调整模块结构时，用图说明调整前后的依赖方向。
+
+- `module-cycle`、`tangle` 提示依赖纠缠。明确各层职责，让调用方依赖提供能力的模块。
+- `field-leak` 提示内部字段外泄。一起检查使用这些字段的调用方，把需要同步维护的状态收回到同一处，提供必要的操作。
+- `time-in-test` 提示测试依赖时间。等待实际事件，或注入可由测试控制的时钟。
+
+架构问题和 [Python 条件警告](testing-and-ci.md#github-actions-工作流一览)只作提示。Ruff 和 ty 的本地命令见 `DESIGN.md` 的「架构检查」，命令末尾可追加正在修改的文件路径。
 
 ### 游戏内实机运行验收
 
@@ -50,7 +58,7 @@ uv run --frozen pytest
 
 - 界面 OCR、模板匹配、鱼影/火焰色彩判定与 HDR 色调映射。
 - 3D 寻路、`M` 地图返海、平滑掉头与键鼠模拟输入。
-- 日常领奖流程、自动做菜紫/金食材双保险拦截与 11 项常驻辅助。
+- 日常领奖流程、自动做菜紫/金食材双保险拦截与常驻辅助。
 
 在 PR 描述中请如实写明：
 

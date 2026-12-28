@@ -42,7 +42,8 @@ export function InstallConfirmModal() {
       <ModalPortal>
         <div
           data-mp-blocking-modal="true"
-          className="fixed inset-x-0 bottom-0 top-[var(--mp-titlebar-height,0px)] z-[160] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
+          className="fixed inset-x-0 bottom-0 top-[var(--mp-titlebar-height,0px)] z-[160] flex items-center justify-center p-4"
+          style={{ backgroundColor: 'var(--color-backdrop, rgba(15, 23, 42, 0.36))' }}
         >
           <div
             ref={installingRef}
@@ -51,7 +52,7 @@ export function InstallConfirmModal() {
             aria-modal="true"
             aria-labelledby="update-installing-title"
             data-testid="update-installing"
-            className="mxu-overlay-surface w-full max-w-md rounded-md border border-border bg-bg-elevated text-text-primary shadow-2xl p-6 flex flex-col items-center gap-4 text-center outline-none focus:outline-none"
+            className="mxu-overlay-surface w-full max-w-md rounded-xl border border-border bg-bg-elevated text-text-primary shadow-[var(--mp-shadow-dialog)] p-6 flex flex-col items-center gap-4 text-center outline-none focus:outline-none"
           >
             <Loader2 className="w-10 h-10 text-accent animate-spin" aria-hidden="true" />
             <div className="space-y-1.5">

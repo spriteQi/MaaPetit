@@ -1,5 +1,6 @@
 import { GameLanguageNotice } from '@/components/ui/GameLanguageNotice';
 import { SegmentedButton } from './ui/Segmented';
+import { SelectDropdown } from './ui/SelectDropdown';
 import { PageFrame, PageHeader } from '@/components/ui/PageFrame';
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useModalFocusTrap } from './ui/Modal';
@@ -635,7 +636,7 @@ export function ResidentAssistModal({
                         {item.key === 'AssistStarOrder' && checked && (
                           compactOrders ? (
                             <dialog ref={orderDialog} aria-label={itemLabel}
-                              className="m-auto w-96 max-w-[94vw] cursor-default rounded-xl border border-border bg-bg-primary p-4 text-text-primary shadow-xl backdrop:bg-black/30"
+                              className="m-auto w-96 max-w-[94vw] cursor-default rounded-xl border border-border bg-[var(--color-bg-elevated)] p-4 text-text-primary shadow-xl backdrop:bg-black/30"
                               onKeyDown={event => {
                                 if (isPage || event.key !== 'Tab') event.stopPropagation();
                               }}
@@ -750,15 +751,20 @@ function OrderPreferences({ value, compact }: { value: StarOrderOptions; compact
   const setPeriods = ([first, ...rest]: QuietPeriod[]) =>
     change({ ...first, extraQuiet: rest.length ? rest.slice(0, maxStarOrderQuietPeriods - 1) : undefined });
   const timeButton = 'inline-flex size-7 shrink-0 items-center justify-center rounded-md hover:bg-bg-hover focus-visible:outline-2 focus-visible:outline-accent';
-  const style = 'h-7 rounded-md border border-border bg-bg-primary px-1.5 text-xs text-text-primary';
-  const hours = Array.from({ length: 24 }, (_, i) =>
-    <option key={i} value={i}>{String(i).padStart(2, '0')}:00</option>);
+  const priceOptions = useMemo(
+    () => starOrderPrices.map((price) => ({ value: String(price), label: String(price) })),
+    [],
+  );
+  const hourOptions = useMemo(
+    () => Array.from({ length: 24 }, (_, i) => ({ value: String(i), label: `${String(i).padStart(2, '0')}:00` })),
+    [],
+  );
   return (
     <div role="group" aria-label={label('label')} onClick={event => event.stopPropagation()}
       className={clsx('flex w-full cursor-default gap-x-3 gap-y-3 text-xs text-text-secondary',
         compact ? 'mt-3 flex-col' : 'mt-2 flex-wrap items-start')}>
-      <div className="flex min-h-7 flex-wrap items-center gap-1">
-        <label className="flex cursor-pointer flex-wrap items-center gap-1">
+      <div className="flex min-h-7 flex-wrap items-center gap-1.5">
+        <label className="flex cursor-pointer flex-wrap items-center gap-1.5">
           <input type="checkbox" role="switch" className="peer sr-only" checked={value.fishing}
             aria-describedby={i18n.language === 'zh-CN' ? undefined : fishingLanguageId}
             onChange={e => change({ fishing: e.target.checked })} />
@@ -766,15 +772,23 @@ function OrderPreferences({ value, compact }: { value: StarOrderOptions; compact
           {label('fishing')}
           <GameLanguageNotice evidence="chinese-text" id={fishingLanguageId} />
         </label>
-        {value.fishing && <label className="flex items-center gap-1">
-          {label('minimum')}
-          <select className={style} value={value.minimum} onChange={e => change({ minimum: Number(e.target.value) })}>
-            {starOrderPrices.map(price => <option key={price}>{price}</option>)}
-          </select>
-        </label>}
+        {value.fishing && (
+          <div className="flex items-center gap-1.5">
+            <span>{label('minimum')}</span>
+            <SelectDropdown
+              ariaLabel={label('minimum')}
+              value={String(value.minimum)}
+              onChange={(val) => change({ minimum: Number(val) })}
+              align="start"
+              minMenuWidth={92}
+              triggerClassName="mp-control-xs"
+              options={priceOptions}
+            />
+          </div>
+        )}
       </div>
-      <div className="flex flex-wrap items-start gap-1">
-        <label className="flex h-7 cursor-pointer items-center gap-1">
+      <div className="flex flex-wrap items-start gap-1.5">
+        <label className="flex h-7 cursor-pointer items-center gap-1.5">
           <input type="checkbox" role="switch" className="peer sr-only" checked={value.quiet}
             onChange={e => change({ quiet: e.target.checked })} />
           <SwitchTrack checked={value.quiet} compact />
@@ -787,11 +801,25 @@ function OrderPreferences({ value, compact }: { value: StarOrderOptions; compact
             return (
               <div key={index}>
                 <div className="flex items-center gap-1">
-                  <select className={style} value={period.from} aria-label={label('from') + ' ' + (index + 1)}
-                    onChange={e => update({ from: Number(e.target.value) })}>{hours}</select>
+                  <SelectDropdown
+                    ariaLabel={label('from') + ' ' + (index + 1)}
+                    value={String(period.from)}
+                    onChange={(val) => update({ from: Number(val) })}
+                    align="start"
+                    minMenuWidth={96}
+                    triggerClassName="mp-control-xs tabular-nums"
+                    options={hourOptions}
+                  />
                   <span>–</span>
-                  <select className={style} value={period.until} aria-label={label('until') + ' ' + (index + 1)}
-                    onChange={e => update({ until: Number(e.target.value) })}>{hours}</select>
+                  <SelectDropdown
+                    ariaLabel={label('until') + ' ' + (index + 1)}
+                    value={String(period.until)}
+                    onChange={(val) => update({ until: Number(val) })}
+                    align="start"
+                    minMenuWidth={96}
+                    triggerClassName="mp-control-xs tabular-nums"
+                    options={hourOptions}
+                  />
                   {periods.length > 1 && (
                     <button type="button" className={timeButton}
                       aria-label={label('removePeriod') + ' ' + (index + 1)} data-mp-tooltip={label('removePeriod')}

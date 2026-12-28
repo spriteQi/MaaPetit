@@ -920,7 +920,7 @@ function ScrollTabRail<T extends string>({
                           editingState.onCancel();
                         }
                       }}
-                      className="w-28 h-6 px-1.5 text-xs rounded-xs border border-accent bg-bg-elevated text-text-primary focus:outline-none"
+                      className="w-28 h-6 px-1.5 text-xs rounded-xs border border-accent bg-bg-elevated text-text-primary focus-visible:outline-2 focus-visible:outline-accent"
                     />
                   ) : (
                     <>

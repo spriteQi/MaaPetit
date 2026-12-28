@@ -3,6 +3,7 @@ from __future__ import annotations
 import html
 import json
 from pathlib import Path
+import os
 import re
 import tempfile
 import unittest
@@ -31,6 +32,41 @@ RAW_HTML_TAG_RE = re.compile(
     rf"</?(?:{'|'.join(HTML_BLOCK_TAGS)})(?=[\s/>]|$)",
     re.IGNORECASE,
 )
+INLINE_SOURCE_FILE_RE = re.compile(r"^[A-Za-z0-9_./-]+\.(?:py|rs|ts|tsx|hlsl)$")
+INLINE_REPO_PATH_RE = re.compile(
+    r"^(?:src|client|crates|scripts|tests|tasks|options|resource|build|docs|ai|\.github)/"
+    r"[A-Za-z0-9_./-]+(?:/|\.(?:py|rs|ts|tsx|css|json|hlsl|yml|yaml|toml|md|ps1|sh))$"
+)
+INLINE_PATH_SKIP_PREFIXES = (
+    "config/",
+    "logs/",
+    "debug/",
+    "screenshots/",
+    "client/src-tauri/target/",
+    "client/dist/",
+    "client/node_modules/",
+    ".build/",
+    "artifacts/",
+)
+# 文档中明确作为反例、教程占位或禁交示例出现的路径
+INLINE_PATH_ALLOWLIST = frozenset({
+    ".github/copilot-instructions.md",
+    "tasks/Demo.json",
+})
+# 仅在说明历史迁移的页面放行旧路径，避免全局豁免掩盖其它文档中的失效引用
+INLINE_PATH_ALLOWLIST_BY_FILE = {
+    "docs/zh-cn/develop/documentation-guidelines.md": frozenset({"docs/architecture.md"}),
+}
+_PRUNE_WALK_DIRS = frozenset({
+    "node_modules", "target", "dist", ".venv", "venv", "__pycache__", ".git",
+    ".build", "artifacts",
+})
+_DEPRECATED_MCP_SHIM = "ai/mcp_server.py"
+_DEPRECATED_MCP_SHIM_CORE_RE = re.compile(
+    rf"{re.escape(_DEPRECATED_MCP_SHIM)}(?![A-Za-z0-9_./-])"
+)
+_DEPRECATED_MCP_SHIM_PREFIX_RE = re.compile(r"(?:^|[^A-Za-z0-9_./-])(?:\.\./|\./)*$")
+_SENTENCE_END_RE = re.compile(r"[。！？!?]")
 
 
 def _iter_nav_items(items):
@@ -58,24 +94,190 @@ def _iter_non_fenced_lines(text: str):
             yield line_no, line
 
 
-def _strip_inline_code(line: str) -> str:
-    """移除行内反引号代码 span，避免把示例代码误判为链接或原始 HTML。"""
-    out = []
+def _iter_inline_code_spans(line: str):
+    """产出行内反引号 span 的 (content_start, content_end, tick_len)。闭合长度必须与开启长度严格相等。"""
     idx = 0
     length = len(line)
     while idx < length:
-        if line[idx] == "`":
-            end_ticks = idx
-            while end_ticks < length and line[end_ticks] == "`":
-                end_ticks += 1
-            ticks = line[idx:end_ticks]
-            close = line.find(ticks, end_ticks)
-            if close != -1:
-                idx = close + len(ticks)
-                out.append(" ")
+        if line[idx] != "`":
+            idx += 1
+            continue
+        open_end = idx
+        while open_end < length and line[open_end] == "`":
+            open_end += 1
+        tick_len = open_end - idx
+        pos = open_end
+        close_at = -1
+        while pos < length:
+            if line[pos] != "`":
+                pos += 1
                 continue
-        out.append(line[idx])
-        idx += 1
+            close_end = pos
+            while close_end < length and line[close_end] == "`":
+                close_end += 1
+            if close_end - pos == tick_len:
+                close_at = pos
+                break
+            pos = close_end
+        if close_at == -1:
+            idx = open_end
+            continue
+        yield open_end, close_at, tick_len
+        idx = close_at + tick_len
+
+
+def _extract_inline_code_spans(line: str) -> list[str]:
+    """提取单行内的全部反引号代码 span 内容。"""
+    return [line[start:end].strip() for start, end, _ in _iter_inline_code_spans(line)]
+
+
+def _is_skipped_generated_path(span: str) -> bool:
+    clean = span.rstrip("/")
+    for prefix in INLINE_PATH_SKIP_PREFIXES:
+        base = prefix.rstrip("/")
+        if clean == base or clean.startswith(f"{base}/"):
+            return True
+    return False
+
+
+def _is_allowlisted_path(span: str, rel_src: str) -> bool:
+    if span in INLINE_PATH_ALLOWLIST:
+        return True
+    return span in INLINE_PATH_ALLOWLIST_BY_FILE.get(rel_src, ())
+
+
+def _normalize_doc_path_text(text: str) -> str:
+    return text.replace("\\", "/")
+
+
+def _span_mentions_deprecated_shim(span: str) -> bool:
+    text = _normalize_doc_path_text(span)
+    for match in _DEPRECATED_MCP_SHIM_CORE_RE.finditer(text):
+        if _DEPRECATED_MCP_SHIM_PREFIX_RE.search(text[: match.start()]):
+            return True
+    return False
+
+
+def _sentence_around(text: str, idx: int) -> str:
+    start = 0
+    cursor = idx - 1
+    while cursor >= 0:
+        char = text[cursor]
+        if _SENTENCE_END_RE.match(char) or (
+            char == "." and (cursor + 1 >= len(text) or text[cursor + 1].isspace())
+        ):
+            start = cursor + 1
+            break
+        cursor -= 1
+    end = len(text)
+    cursor = idx
+    while cursor < len(text):
+        char = text[cursor]
+        if _SENTENCE_END_RE.match(char) or (
+            char == "." and (cursor + 1 >= len(text) or text[cursor + 1].isspace())
+        ):
+            end = cursor
+            break
+        cursor += 1
+    return text[start:end]
+
+
+def _span_sentence_marks_deprecation(line: str, idx: int) -> bool:
+    sentence = _sentence_around(line, idx)
+    return "弃用" in sentence or "deprecated" in sentence.lower()
+
+
+def _inventory_candidates_for_prefixed_path(span: str) -> tuple[str, ...]:
+    clean = span.rstrip("/")
+    if clean.startswith("crates/"):
+        return (f"client/src-tauri/{clean}",)
+    return (clean,)
+
+
+def _collect_repo_inventory(root: Path) -> tuple[set[str], set[str]]:
+    """按剪枝目录遍历仓库，返回 (files, files_and_dirs)。不探测生成目录是否落在磁盘上。"""
+    files: set[str] = set()
+    entries: set[str] = set()
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = [d for d in dirnames if d not in _PRUNE_WALK_DIRS]
+        rel_dir = Path(dirpath).relative_to(root).as_posix()
+        if rel_dir != ".":
+            entries.add(rel_dir)
+        for fname in filenames:
+            rel = fname if rel_dir == "." else f"{rel_dir}/{fname}"
+            files.add(rel)
+            entries.add(rel)
+    return files, entries
+
+
+def _find_inline_source_path_errors(
+    scan_files: list[Path],
+    root: Path,
+    repo_source_files: set[str],
+    repo_entries: set[str] | None = None,
+) -> list[str]:
+    if repo_entries is None:
+        repo_entries = set(repo_source_files)
+        for rel in repo_source_files:
+            parent = Path(rel).parent
+            while parent.as_posix() not in {".", ""}:
+                repo_entries.add(parent.as_posix())
+                parent = parent.parent
+    basename_index: dict[str, list[str]] = {}
+    for rel in repo_source_files:
+        basename_index.setdefault(Path(rel).name, []).append(rel)
+
+    errors: list[str] = []
+    for md_file in scan_files:
+        rel_src = md_file.relative_to(root).as_posix()
+        text = md_file.read_text(encoding="utf-8-sig")
+        for line_no, line in _iter_non_fenced_lines(text):
+            for start, end, _ in _iter_inline_code_spans(line):
+                span = line[start:end].strip()
+                if not span or _is_allowlisted_path(span, rel_src) or _is_skipped_generated_path(span):
+                    continue
+                if _span_mentions_deprecated_shim(span):
+                    if not _span_sentence_marks_deprecation(line, start):
+                        errors.append(
+                            f"{rel_src}:{line_no}: deprecated shim `ai/mcp_server.py` referenced without deprecation note"
+                        )
+                    continue
+                if INLINE_REPO_PATH_RE.match(span):
+                    candidates = _inventory_candidates_for_prefixed_path(span)
+                    if not any(candidate in repo_entries for candidate in candidates):
+                        errors.append(f"{rel_src}:{line_no}: missing repo path `{span}`")
+                    continue
+                if INLINE_SOURCE_FILE_RE.match(span):
+                    if "/" not in span:
+                        matches = basename_index.get(span, [])
+                        if len(matches) == 1:
+                            continue
+                        if len(matches) == 0:
+                            errors.append(f"{rel_src}:{line_no}: missing source file `{span}`")
+                        else:
+                            errors.append(
+                                f"{rel_src}:{line_no}: ambiguous source file `{span}`; provide more path context"
+                            )
+                        continue
+                    suffix = f"/{span}"
+                    if not any(rf == span or rf.endswith(suffix) for rf in repo_source_files):
+                        errors.append(f"{rel_src}:{line_no}: missing source file `{span}`")
+    return errors
+
+
+def _strip_inline_code(line: str) -> str:
+    """移除行内反引号代码 span，避免把示例代码误判为链接或原始 HTML。"""
+    spans = list(_iter_inline_code_spans(line))
+    if not spans:
+        return line
+    out: list[str] = []
+    cursor = 0
+    for start, end, tick_len in spans:
+        open_at = start - tick_len
+        out.append(line[cursor:open_at])
+        out.append(" ")
+        cursor = end + tick_len
+    out.append(line[cursor:])
     return "".join(out)
 
 
@@ -332,6 +534,244 @@ class DocsStructureTests(unittest.TestCase):
         self.assertEqual(bom_files, [], f"UTF-8 BOM found in docs: {bom_files}")
         self.assertEqual(decode_errors, [], f"Invalid UTF-8 docs: {decode_errors}")
         self.assertEqual(html_hits, [], "Raw HTML block tags found in docs:\n" + "\n".join(html_hits))
+
+    def test_inline_source_paths_exist(self):
+        scan_files: list[Path] = []
+        for top in ("README.md", "README.en.md", "AGENTS.md", "DESIGN.md", "ai/README.md"):
+            path = ROOT / top
+            if path.is_file():
+                scan_files.append(path)
+        scan_files.extend(sorted((ROOT / "docs").rglob("*.md")))
+
+        repo_source_files, repo_entries = _collect_repo_inventory(ROOT)
+        errors = _find_inline_source_path_errors(
+            scan_files, ROOT, repo_source_files, repo_entries
+        )
+        self.assertEqual(errors, [], "Stale inline source paths in docs:\n" + "\n".join(errors))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            sample_root = Path(tmp)
+            sample_doc = sample_root / "docs" / "sample.md"
+            sample_doc.parent.mkdir(parents=True)
+            sample_doc.write_text(
+                "Removed `commands/redeem_codes.rs`, `crates/maapetit-core/src/hdr/`, and `ai/mcp_server.py`.\n",
+                encoding="utf-8",
+            )
+            sample_errors = _find_inline_source_path_errors([sample_doc], sample_root, set())
+            self.assertEqual(len(sample_errors), 3, sample_errors)
+
+
+class InlineSourcePathCheckerTests(unittest.TestCase):
+    def _write_doc(self, root: Path, text: str, rel: str = "docs/sample.md") -> Path:
+        path = root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def test_valid_prefixed_and_relative_paths_pass(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / "src" / "maapetit" / "mcp" / "server.py"
+            target.parent.mkdir(parents=True)
+            target.write_text("ok\n", encoding="utf-8")
+            crate = root / "client" / "src-tauri" / "crates" / "demo" / "src" / "agent.rs"
+            crate.parent.mkdir(parents=True)
+            crate.write_text("ok\n", encoding="utf-8")
+            doc = self._write_doc(
+                root,
+                "See `src/maapetit/mcp/server.py`, `crates/demo/src/agent.rs`, and `mcp/server.py`.\n",
+            )
+            files, entries = _collect_repo_inventory(root)
+            errors = _find_inline_source_path_errors([doc], root, files, entries)
+            self.assertEqual(errors, [])
+
+    def test_prefixed_src_path_does_not_match_other_trees(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            other = root / "client" / "src-tauri" / "src" / "foo.rs"
+            other.parent.mkdir(parents=True)
+            other.write_text("ok\n", encoding="utf-8")
+            doc = self._write_doc(root, "Wrong `src/foo.rs` should not resolve via Tauri src.\n")
+            files, entries = _collect_repo_inventory(root)
+            errors = _find_inline_source_path_errors([doc], root, files, entries)
+            self.assertEqual(len(errors), 1, errors)
+            self.assertIn("missing repo path `src/foo.rs`", errors[0])
+
+    def test_deprecated_shim_allows_note_and_detects_command_prefix(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            noted = self._write_doc(
+                root,
+                "兼容弃用垫片 `python ai/mcp_server.py` 仍可启动。\n",
+                "docs/noted.md",
+            )
+            bare = self._write_doc(
+                root,
+                "启动命令是 `python ai/mcp_server.py`。\n",
+                "docs/bare.md",
+            )
+            files, entries = _collect_repo_inventory(root)
+            self.assertEqual(_find_inline_source_path_errors([noted], root, files, entries), [])
+            errors = _find_inline_source_path_errors([bare], root, files, entries)
+            self.assertEqual(len(errors), 1, errors)
+            self.assertIn("deprecated shim `ai/mcp_server.py`", errors[0])
+
+    def test_deprecated_shim_detects_relative_and_backslash_command_prefixes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files, entries = _collect_repo_inventory(root)
+            for rel, text in (
+                ("docs/dot.md", "启动命令是 `python ./ai/mcp_server.py`。\n"),
+                ("docs/dotdot.md", "启动命令是 `python ../ai/mcp_server.py`。\n"),
+                ("docs/backslash.md", "启动命令是 `python ai\\mcp_server.py`。\n"),
+            ):
+                with self.subTest(rel=rel):
+                    doc = self._write_doc(root, text, rel)
+                    errors = _find_inline_source_path_errors([doc], root, files, entries)
+                    self.assertEqual(len(errors), 1, errors)
+                    self.assertIn("deprecated shim `ai/mcp_server.py`", errors[0])
+
+    def test_deprecated_shim_ignores_unrelated_deprecation_wording_on_same_line(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            doc = self._write_doc(
+                root,
+                "This API is deprecated. Start MCP with `python ai/mcp_server.py`.\n",
+            )
+            files, entries = _collect_repo_inventory(root)
+            errors = _find_inline_source_path_errors([doc], root, files, entries)
+            self.assertEqual(len(errors), 1, errors)
+            self.assertIn("deprecated shim `ai/mcp_server.py`", errors[0])
+
+    def test_deprecated_shim_checks_each_repeated_span_sentence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files, entries = _collect_repo_inventory(root)
+            noted_then_bare = self._write_doc(
+                root,
+                "已弃用 `python ai/mcp_server.py`。请运行 `python ai/mcp_server.py`。\n",
+                "docs/noted-then-bare.md",
+            )
+            errors = _find_inline_source_path_errors([noted_then_bare], root, files, entries)
+            self.assertEqual(len(errors), 1, errors)
+            self.assertIn("deprecated shim `ai/mcp_server.py`", errors[0])
+
+            bare_then_noted = self._write_doc(
+                root,
+                "请运行 `python ai/mcp_server.py`。已弃用 `python ai/mcp_server.py`。\n",
+                "docs/bare-then-noted.md",
+            )
+            errors = _find_inline_source_path_errors([bare_then_noted], root, files, entries)
+            self.assertEqual(len(errors), 1, errors)
+            self.assertIn("deprecated shim `ai/mcp_server.py`", errors[0])
+
+    def test_generated_dirs_are_skipped_even_when_absent_or_present_on_disk(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "client" / "dist").mkdir(parents=True)
+            (root / "client" / "dist" / "index.html").write_text("x\n", encoding="utf-8")
+            doc = self._write_doc(
+                root,
+                "产物 `client/dist/`、`client/node_modules/`、`.build/`、`artifacts/`；缺失目录 `client/ghost/` 必须报错。\n",
+            )
+            files, entries = _collect_repo_inventory(root)
+            self.assertNotIn("client/dist", entries)
+            errors = _find_inline_source_path_errors([doc], root, files, entries)
+            self.assertEqual(len(errors), 1, errors)
+            self.assertIn("missing repo path `client/ghost/`", errors[0])
+
+            # 即使调用方传入含磁盘残留的清单，跳过表仍应忽略产物路径
+            leaked = set(entries)
+            leaked.update({"client/dist", "client/dist/index.html"})
+            leaked_errors = _find_inline_source_path_errors([doc], root, files, leaked)
+            self.assertEqual(len(leaked_errors), 1, leaked_errors)
+
+    def test_ambiguous_short_filenames_are_not_accepted_by_suffix(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            first = root / "client" / "src-tauri" / "crates" / "a" / "src" / "lib.rs"
+            second = root / "client" / "src-tauri" / "crates" / "b" / "src" / "lib.rs"
+            unique = root / "src" / "maapetit" / "agent" / "main.py"
+            for path in (first, second, unique):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("ok\n", encoding="utf-8")
+            ambiguous = self._write_doc(root, "See `lib.rs`.\n", "docs/ambiguous.md")
+            missing_unique = self._write_doc(root, "See `gone.py`.\n", "docs/missing.md")
+            present_unique = self._write_doc(root, "See `main.py`.\n", "docs/unique.md")
+            files, entries = _collect_repo_inventory(root)
+            ambiguous_errors = _find_inline_source_path_errors([ambiguous], root, files, entries)
+            self.assertEqual(len(ambiguous_errors), 1, ambiguous_errors)
+            self.assertIn("ambiguous source file `lib.rs`", ambiguous_errors[0])
+            self.assertIn("path context", ambiguous_errors[0])
+            missing_errors = _find_inline_source_path_errors([missing_unique], root, files, entries)
+            self.assertEqual(len(missing_errors), 1, missing_errors)
+            self.assertIn("missing source file `gone.py`", missing_errors[0])
+            self.assertEqual(
+                _find_inline_source_path_errors([present_unique], root, files, entries),
+                [],
+            )
+
+    def test_migrated_short_filename_still_errors_when_homonyms_remain(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            remaining_a = root / "client" / "src-tauri" / "crates" / "b" / "src" / "widget.rs"
+            remaining_b = root / "client" / "src-tauri" / "crates" / "c" / "src" / "widget.rs"
+            for path in (remaining_a, remaining_b):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("ok\n", encoding="utf-8")
+            # 目标模块已从 crates/a 迁走，但其它目录仍有同名文件；裸短文件名必须报错
+            doc = self._write_doc(root, "See `widget.rs` after the crate move.\n")
+            files, entries = _collect_repo_inventory(root)
+            errors = _find_inline_source_path_errors([doc], root, files, entries)
+            self.assertEqual(len(errors), 1, errors)
+            self.assertIn("ambiguous source file `widget.rs`", errors[0])
+
+    def test_nested_and_variable_length_backticks(self):
+        line = "Keep `` `src/missing.py` `` literal and check `src/ok.py`."
+        self.assertEqual(
+            _extract_inline_code_spans(line),
+            ["`src/missing.py`", "src/ok.py"],
+        )
+        stripped = _strip_inline_code(line)
+        self.assertNotIn("src/missing.py", stripped)
+        self.assertNotIn("src/ok.py", stripped)
+
+        outer_single = "Keep `literal ``inner`` text` and check `src/ok.py`."
+        self.assertEqual(
+            _extract_inline_code_spans(outer_single),
+            ["literal ``inner`` text", "src/ok.py"],
+        )
+        unclosed = "See `src/missing.py without a closer."
+        self.assertEqual(_extract_inline_code_spans(unclosed), [])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ok = root / "src" / "ok.py"
+            ok.parent.mkdir(parents=True)
+            ok.write_text("ok\n", encoding="utf-8")
+            doc = self._write_doc(root, line + "\n")
+            files, entries = _collect_repo_inventory(root)
+            errors = _find_inline_source_path_errors([doc], root, files, entries)
+            self.assertEqual(errors, [])
+
+    def test_architecture_allowlist_is_file_scoped(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            allowed = self._write_doc(
+                root,
+                "原仓根 `docs/architecture.md` 已迁移。\n",
+                "docs/zh-cn/develop/documentation-guidelines.md",
+            )
+            other = self._write_doc(
+                root,
+                "See `docs/architecture.md`.\n",
+                "docs/zh-cn/develop/architecture.md",
+            )
+            files, entries = _collect_repo_inventory(root)
+            self.assertEqual(_find_inline_source_path_errors([allowed], root, files, entries), [])
+            errors = _find_inline_source_path_errors([other], root, files, entries)
+            self.assertEqual(len(errors), 1, errors)
+            self.assertIn("missing repo path `docs/architecture.md`", errors[0])
 
 
 class McpReadManualTests(unittest.TestCase):

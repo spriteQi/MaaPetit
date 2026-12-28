@@ -48,6 +48,7 @@ import maapetit.agent.action.island_map
 import maapetit.agent.action.map_player_locate
 import maapetit.agent.action.minimap_goto
 import maapetit.agent.action.motion_calibrate_action
+import maapetit.agent.action.music_play
 import maapetit.agent.action.npc_chat
 import maapetit.agent.action.open_meteors
 import maapetit.agent.action.recipe_explore

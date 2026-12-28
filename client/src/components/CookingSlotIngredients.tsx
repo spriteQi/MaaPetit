@@ -54,10 +54,10 @@ export function SlotQualityTag({ quality }: { quality: 'purple' | 'gold' }) {
   return (
     <span
       className={clsx(
-        'shrink-0 rounded px-1 py-0.5 text-micro font-bold leading-none',
+        'shrink-0 rounded border px-1 py-0.5 text-caption font-bold leading-none',
         quality === 'gold'
-          ? 'bg-amber-500/25 text-amber-700 dark:text-amber-300'
-          : 'bg-purple-500/20 text-purple-700 dark:text-purple-300',
+          ? 'bg-[var(--color-gold-bg)] border-[var(--color-gold-border)] text-[var(--color-gold-text)]'
+          : 'bg-[var(--color-purple-bg)] border-[var(--color-purple-border)] text-[var(--color-purple-text)]',
       )}
     >
       {t(quality === 'gold' ? 'cookingWorkbench.goldShort' : 'cookingWorkbench.purpleShort')}

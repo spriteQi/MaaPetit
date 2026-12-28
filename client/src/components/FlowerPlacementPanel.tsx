@@ -13,6 +13,7 @@ import { mergeFlowerScan, type FlowerInventory } from '@/utils/flowerBoard';
 import { exceedsPlacementLimit, MAX_PLACEMENT_SIDE, placementCells } from '@/utils/flowerPlan';
 import type { FlowerPlantCell } from '@/utils/flowerHybrid';
 import { DialogFrame } from './ui/DialogFrame';
+import { SelectDropdown } from './ui/SelectDropdown';
 import { Tooltip } from './ui/Tooltip';
 
 interface Layout {
@@ -193,12 +194,21 @@ export function FlowerPlacementPanel({ rows, cols, cells, obstacles, computing, 
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <FlowerScanButton />
-          {available && !active && <select className="rounded-lg bg-bg-primary p-2" aria-label={label}
-            value={mode} onChange={e => setMode(e.target.value)}>
-            <option value="normal">{label}</option>
-            <option value="resume">{t('flowerWorkbench.resumeLayout')}</option>
-            <option value="restart">{t('flowerWorkbench.restartLayout')}</option>
-          </select>}
+          {available && !active && (
+            <SelectDropdown
+              ariaLabel={label}
+              value={mode}
+              onChange={setMode}
+              align="end"
+              minMenuWidth={160}
+              triggerClassName="mp-control-sm"
+              options={[
+                { value: 'normal', label },
+                { value: 'resume', label: t('flowerWorkbench.resumeLayout') },
+                { value: 'restart', label: t('flowerWorkbench.restartLayout') },
+              ]}
+            />
+          )}
           {!active && (
             <button type="button" disabled={disabled || !available || computing || oversized || !cells.some((c, i) => c && !obstacles[i])}
               aria-describedby={[languageDescription, oversized ? warningId : undefined].filter(Boolean).join(' ') || undefined}

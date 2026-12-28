@@ -1,7 +1,7 @@
 {
   "name": "light",
-  "bg": {"primary": "#f8f8f8", "secondary": "#ffffff", "tertiary": "#efefef", "hover": "#00000012", "active": "#00000020", "switchOff": "#898989", "chrome": "#efefef", "elevated": "#ffffff", "log": "#f8f8f8"},
-  "text": {"primary": "#191919", "secondary": "#535353", "tertiary": "#606060", "muted": "#606060"},
-  "border": {"default": "#00000019", "strong": "#00000030", "chrome": "#00000019"},
-  "shadow": {"sm": "0 1px 2px rgb(0 0 0 / 0.04)", "md": "0 1px 3px rgb(0 0 0 / 0.06), 0 10px 28px -6px rgb(0 0 0 / 0.14)", "lg": "0 2px 6px rgb(0 0 0 / 0.08), 0 20px 44px -10px rgb(0 0 0 / 0.2)"}
+  "bg": {"primary": "#f1f2f5", "secondary": "#ffffff", "tertiary": "#f4f5f8", "panel": "#f5f6f9", "hover": "#14181f0f", "active": "#14181f1a", "switchOff": "#8d9199", "chrome": "#ffffff", "elevated": "#ffffff", "log": "#fafafb"},
+  "text": {"primary": "#18191d", "secondary": "#4c4f57", "tertiary": "#5b5f68", "muted": "#5d616b"},
+  "border": {"default": "#14181f17", "strong": "#14181f29", "chrome": "#14181f17"},
+  "shadow": {"sm": "0 1px 2px rgb(15 23 42 / 0.045)", "md": "0 1px 3px rgb(15 23 42 / 0.06), 0 10px 28px -6px rgb(15 23 42 / 0.14)", "lg": "0 2px 6px rgb(15 23 42 / 0.08), 0 20px 44px -10px rgb(15 23 42 / 0.2)"}
 }

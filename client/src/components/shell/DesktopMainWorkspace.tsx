@@ -1086,9 +1086,7 @@ export function DesktopMainWorkspace() {
             aria-label={t('taskList.title', 'Task Queue')}
             style={isNarrowSplit ? undefined : { width: `${effectiveQueueWidth}px` }}
             className={clsx(
-              'shrink-0 flex flex-col min-h-0 bg-bg-canvas overflow-hidden',
-              // TaskList already includes 0.625rem of padding around its rows.
-              !isMobile && 'pl-[calc(var(--mp-page-gutter)-0.625rem)]',
+              'mp-island-pane shrink-0 flex flex-col min-h-0 bg-bg-elevated overflow-hidden',
               isNarrowSplit && 'flex-1 w-full',
             )}
           >
@@ -1179,7 +1177,7 @@ export function DesktopMainWorkspace() {
                   ? t('preset.emptyTitle')
                   : t('taskItem.options', 'Task Options')
             }
-            className="mp-page-pane flex-1 min-w-0 flex flex-col min-h-0 bg-bg-canvas overflow-hidden"
+            className="mp-page-pane mp-island-pane flex-1 min-w-0 flex flex-col min-h-0 bg-bg-elevated overflow-hidden"
           >
             {showAddTaskPanel ? (
               <AddTaskPanel desktopMode onDone={() => setShowAddTaskPanel(false)} />
@@ -1409,7 +1407,7 @@ export function DesktopMainWorkspace() {
                                 setRenameDraft(null);
                               }
                             }}
-                            className="flex-1 min-w-0 h-8 px-2 text-reading rounded-sm border border-accent bg-bg-elevated text-text-primary focus:outline-none"
+                            className="flex-1 min-w-0 h-8 px-2 text-reading rounded-sm border border-accent bg-bg-elevated text-text-primary focus-visible:outline-2 focus-visible:outline-accent"
                           />
                           <button
                             type="button"

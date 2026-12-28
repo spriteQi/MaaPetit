@@ -3,7 +3,7 @@ mod app_config;
 mod market_region;
 mod channel_fields;
 mod channel_index;
-pub use channel_index::{ChannelGrant, NotificationChannels};
+pub use channel_index::{ChannelGrant, NotificationChannels, MAX_NOTIFICATION_CHANNELS};
 mod error;
 mod future_channels;
 mod keychain;

@@ -11,7 +11,8 @@ to those charts (``ChartTracker.know``).
 
 Coordinates are on the 1280x720 reference frame. A 16:10 frame maps them about the
 screen centre or the top edge (``scale_vertical_roi``); both are searched, as for the
-banner.
+banner. A 21:9 frame squeezes them horizontally about the screen centre
+(``panel_roi``), and the header template is squeezed with it.
 """
 from __future__ import annotations
 
@@ -28,7 +29,7 @@ import cv2
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-from maapetit.agent.game_view import ocr_roi, scale_vertical_roi
+from maapetit.agent.game_view import ocr_roi, panel_roi, resolve_display_scales, scale_vertical_roi
 from maapetit.agent.img_types import Frame
 from maapetit.agent.rhythm_charts import ChartLibrary
 from maapetit.agent.zh_text import normalize_zh_ocr
@@ -125,12 +126,15 @@ def match_card(texts: Sequence[str], library: ChartLibrary) -> tuple[str, str | 
     return song, level, tuple(c.number for c in charts)
 
 
-def card_roi(roi: tuple[int, int, int, int], scale: float) -> tuple[int, int, int, int]:
-    """``roi`` in a frame of vertical scale ``scale``, for a centre- or top-anchored card."""
+def card_roi(
+    roi: tuple[int, int, int, int], scale: float, horizontal_scale: float = 1.0,
+) -> tuple[int, int, int, int]:
+    """``roi`` in a frame of vertical/horizontal scale, for a centre- or top-anchored card."""
     x, top_y, w, top_h = scale_vertical_roi(roi, scale, anchor_y=0, pad_y=ROI_PAD_Y)
     _, mid_y, _, mid_h = scale_vertical_roi(roi, scale, anchor_y=CENTER_Y, pad_y=ROI_PAD_Y)
     y = min(top_y, mid_y)
-    return (x, y, w, max(top_y + top_h, mid_y + mid_h) - y)
+    box = (x, y, w, max(top_y + top_h, mid_y + mid_h) - y)
+    return panel_roi(box, horizontal_scale)
 
 
 def _load_template(path: Path) -> Frame | None:
@@ -239,11 +243,13 @@ class SongCardReader:
         *,
         image_root: Path = app_root() / "resource" / "image" / "rhythm",
         vertical_scale_fn: Callable[[], float] | None = None,
+        horizontal_scale_fn: Callable[[], float] | None = None,
     ) -> None:
         self.library = library
         self._header = _load_template(image_root / "song_card_header.png")
-        self._scaled: tuple[float, Frame] | None = None
+        self._scaled: tuple[tuple[float, float], Frame] | None = None
         self._vertical_scale = vertical_scale_fn or (lambda: 1.0)
+        self._horizontal_scale_fn = horizontal_scale_fn
         self.card: SongCard | None = None
         self._next_read = -math.inf
         self._cue_at: float | None = None
@@ -252,22 +258,34 @@ class SongCardReader:
     def ready(self) -> bool:
         return self._header is not None
 
-    def _header_template(self, scale: float) -> Frame | None:
+    def _scales(self) -> tuple[float, float]:
+        """Current ``(vertical, horizontal)`` residual squeeze of the normalized frames."""
+        return resolve_display_scales(self._vertical_scale, self._horizontal_scale_fn)
+
+    def _header_template(self, scale: float, horizontal_scale: float = 1.0) -> Frame | None:
         tpl = self._header
-        if tpl is None or scale == 1.0:
+        if tpl is None or (scale == 1.0 and horizontal_scale == 1.0):
             return tpl
-        if self._scaled is None or self._scaled[0] != scale:
+        key = (scale, horizontal_scale)
+        if self._scaled is None or self._scaled[0] != key:
             h, w = tpl.shape[:2]
-            self._scaled = (scale, cv2.resize(tpl, (w, max(1, round(h * scale))), interpolation=cv2.INTER_LINEAR))
+            self._scaled = (
+                key,
+                cv2.resize(
+                    tpl,
+                    (max(1, round(w * horizontal_scale)), max(1, round(h * scale))),
+                    interpolation=cv2.INTER_LINEAR,
+                ),
+            )
         return self._scaled[1]
 
     def header_score(self, frame: Frame) -> float:
         """Template match of the card's header (0 when the frame cannot hold it)."""
-        scale = self._vertical_scale()
-        tpl = self._header_template(scale)
+        scale, hscale = self._scales()
+        tpl = self._header_template(scale, hscale)
         if tpl is None or frame.ndim != 3:
             return 0.0
-        x, y, w, h = card_roi(HEADER_ROI, scale)
+        x, y, w, h = card_roi(HEADER_ROI, scale, hscale)
         crop = frame[y:y + h, x:x + w]
         if crop.shape[0] < tpl.shape[0] or crop.shape[1] < tpl.shape[1]:
             return 0.0
@@ -300,7 +318,8 @@ class SongCardReader:
         if not cue and self.header_score(frame) < HEADER_THRESHOLD:
             return None
         self._next_read = now + READ_INTERVAL_SEC
-        roi = card_roi(TEXT_ROI, self._vertical_scale())
+        scale, hscale = self._scales()
+        roi = card_roi(TEXT_ROI, scale, hscale)
         hits = ocr_roi(ocr, roi=roi, frame=frame, anchor="world")
         texts = [str(getattr(hit, "text", "")) for hit in hits or ()]
         found = match_card(texts, self.library)

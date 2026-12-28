@@ -1,4 +1,5 @@
 import { DateTimePicker } from '@/components/ui/DateTimePicker';
+import { SwitchTrack } from '@/components/ui/SwitchTrack';
 /**
  * 通用表单控件组件
  * 可在 ActionItem、OptionEditor 等处复用
@@ -40,17 +41,11 @@ export function SwitchButton({ value, onChange, disabled, tabIndex, ariaLabel }:
       disabled={disabled}
       tabIndex={tabIndex}
       className={clsx(
-        'mp-hover-overlay relative w-11 h-6 rounded-full transition-colors flex-shrink-0',
-        value ? 'bg-cta-bg' : 'bg-switch-off',
+        'inline-flex shrink-0 items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
         disabled && 'cursor-not-allowed opacity-60',
       )}
     >
-      <span
-        className={clsx(
-          'mp-switch-thumb absolute top-1 left-1 w-4 h-4 rounded-full bg-white shadow-sm transition-transform duration-200',
-          value ? 'translate-x-5' : 'translate-x-0',
-        )}
-      />
+      <SwitchTrack checked={value} />
     </button>
   );
 }

@@ -350,7 +350,11 @@ class Exploration(Runtime):
         try:
             from maapetit.agent.rhythm_song_card import SongCardReader
 
-            reader = SongCardReader(charts, vertical_scale_fn=lambda: self.capture_vertical_scale)
+            reader = SongCardReader(
+                charts,
+                vertical_scale_fn=lambda: self.capture_vertical_scale,
+                horizontal_scale_fn=lambda: self.capture_horizontal_scale,
+            )
         except TaskStopped:
             raise
         except Exception as exc:
@@ -925,7 +929,10 @@ class Exploration(Runtime):
                 auto_bug_on = False
         if rhythm_on:
             from maapetit.agent.rhythm_vision import RhythmVision, run_rhythm_session
-            self._rhythm_vision = RhythmVision(vertical_scale_fn=lambda: self.capture_vertical_scale)
+            self._rhythm_vision = RhythmVision(
+                vertical_scale_fn=lambda: self.capture_vertical_scale,
+                horizontal_scale_fn=lambda: self.capture_horizontal_scale,
+            )
             if not self._rhythm_vision.ready:
                 self.log("缺少节奏挑战识别模板（resource/image/rhythm/），自动节奏挑战将跳过。")
                 rhythm_on = False

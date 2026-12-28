@@ -9,6 +9,7 @@ import type { FlowerInventory } from '@/utils/flowerBoard';
 import { getFlowerDetails } from '@/utils/handbookFlowers';
 import { getFlowerDisplayName } from '@/utils/flowerLabels';
 import { useFlowerCopy } from './FlowerStock';
+import { SelectDropdown } from '@/components/ui/SelectDropdown';
 
 interface Props {
   input: GardenEvaluationOptions & {
@@ -84,11 +85,19 @@ export function FlowerInsights({ input, estimate, available, restore }: Props) {
     <details className={panel}>
       <summary className={heading}>{l('daily_cap_simulation')}</summary>
       <p>{l('8_is_a_model_assumption_guest_and_npc_bonuses_add_before_multiplying_the_base_rate_above_values_remain_uncapped')}</p>
-      <select aria-label={l('caps')} className={field} value={mode} onChange={e => setMode(e.target.value)}>
-        <option value="off">{l('uncapped_default')}</option>
-        <option value="community">{l('taptap_assumption_blue_10_purple_8_gold_6')}</option>
-        <option value="custom">{l('custom_per_quality')}</option>
-      </select>
+      <SelectDropdown
+        ariaLabel={l('caps')}
+        value={mode}
+        onChange={setMode}
+        align="start"
+        className="w-full"
+        triggerClassName="mp-control-sm"
+        options={[
+          { value: 'off', label: l('uncapped_default') },
+          { value: 'community', label: l('taptap_assumption_blue_10_purple_8_gold_6') },
+          { value: 'custom', label: l('custom_per_quality') },
+        ]}
+      />
       {mode !== 'off' && <>
         <p>{l('same_quality_targets_share_a_cap_without_color_priority_enter_usage_elsewhere_presets_are_disputed_see_1037')}</p>
         {grouped.map(({ index, grade, dist }) => {
@@ -134,11 +143,19 @@ export function FlowerInsights({ input, estimate, available, restore }: Props) {
         </div>
         <label className="mr-4"><input type="checkbox" checked={bonus || watered} disabled={bonus} onChange={e => setWatered(e.target.checked)} /> {l('watered')}</label>
         <label><input type="checkbox" name="interference" /> {l('other_plot_interference')}</label>
-        <select className={field} aria-label={l('status')} value={status} onChange={e => setStatus(e.target.value)}>
-          <option value="none">{l('not_recorded')}</option>
-          <option value="actual">{l('observed')}</option>
-          <option value="failed">{l('scan_failed')}</option>
-        </select>
+        <SelectDropdown
+          ariaLabel={l('status')}
+          value={status}
+          onChange={setStatus}
+          align="start"
+          className="w-full"
+          triggerClassName="mp-control-sm"
+          options={[
+            { value: 'none', label: l('not_recorded') },
+            { value: 'actual', label: l('observed') },
+            { value: 'failed', label: l('scan_failed') },
+          ]}
+        />
         {status === 'actual' && <div className="grid grid-cols-3 gap-2">
           {grades.map((key, i) => <label key={key}>{renderGrade(i)}<input type="number" min={0} max={9999} required className={field}
             value={actual[i]} onChange={e => setActual(actual.map((n, j) => i === j ? e.target.value : n))} /></label>)}

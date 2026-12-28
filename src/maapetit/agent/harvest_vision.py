@@ -72,6 +72,10 @@ _LEADING_PREFIX_RE = re.compile(
 _TRAILING_QTY_RE = re.compile(r"\s*(?:[xX×*＋+]\s*\d+|\d+\s*[条尾个只份])+$")
 _RADIANT_SUFFIX_RE = re.compile(r"(?:的?焕彩个体|[（(\[【·•\s]+焕彩[）)\]】]?|的?焕彩$).*$")
 _ENGLISH_GAIN_PREFIX_RE = re.compile(r"^(?:obtained|received|caught|captured|found)\s*:?\s+", re.IGNORECASE)
+_GENERIC_GAIN_PREFIX_RE = re.compile(
+    r"^(?:(?:恭喜)?获得了?\s*[:：]?|(?:obtained|received)\s*:?\s+)",
+    re.IGNORECASE,
+)
 _ENGLISH_RADIANT_LABEL_RE = re.compile(r"\s*[\[(（]\s*radiant\s*[\])）]\s*$", re.IGNORECASE)
 _NON_NAME_CHARS_RE = re.compile(r"[^\u4e00-\u9fffA-Za-z0-9·•\-]")
 _CJK_RE = re.compile(r"[\u4e00-\u9fff]")
@@ -162,6 +166,16 @@ def _is_known_non_creature_toast_line(raw_line: str) -> bool:
         if is_known_non_creature_name(compact):
             return True
     return False
+
+
+def _is_generic_gain_toast_line(raw_line: str) -> bool:
+    """Return True when a toast row uses a generic item-gain verb (`获得了` / `obtained` / `received`).
+
+    Returning from a co-op friend's island transfers spare-backpack items with `获得了 <item>`
+    toasts, which must not be double-counted as new catches in the resident fishing ledger.
+    """
+    text = to_simplified(str(raw_line or "").strip())
+    return bool(text and _GENERIC_GAIN_PREFIX_RE.match(text))
 
 
 def _match_toast_line_to_creature(
@@ -313,6 +327,14 @@ def extract_creature_toast_rows(
                     break
 
             if matched_entry is not None:
+                if matched_entry.kind == "fish" and (
+                    _is_generic_gain_toast_line(row_text_compact)
+                    or (
+                        row_text_spaced != row_text_compact
+                        and _is_generic_gain_toast_line(row_text_spaced)
+                    )
+                ):
+                    continue
                 resolved_rarity = matched_entry.rarity
                 if resolved_rarity == "normal" and obs_rarity in ("gold", "purple"):
                     resolved_rarity = obs_rarity

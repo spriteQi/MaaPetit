@@ -133,6 +133,34 @@ it('adds and removes an overnight cutoff in the schedule editor', async () => {
   }
 });
 
+it('keeps the listbox inside its open native dialog for pointer and keyboard input', async () => {
+  const onChange = vi.fn();
+  Object.assign(dom.document.defaultView, { innerWidth: 800, innerHeight: 600 });
+  const create = dom.document.createElement.bind(dom.document);
+  dom.document.createElement = tag => Object.assign(create(tag), { querySelector: () => null });
+  await render(React.createElement('dialog', { open: true }, React.createElement(SelectDropdown, {
+    value: '23', options: [{ value: '22', label: '22:00' }, { value: '23', label: '23:00' }], onChange,
+  })));
+  const dialog = dom.document.body.elements('dialog')[0];
+  const trigger = dialog.elements('button')[0];
+  Object.assign(trigger, {
+    getBoundingClientRect: () => ({ top: 120, bottom: 146, left: 20, right: 90, width: 70 }),
+  });
+  const open = () => React.act(async () => trigger.click());
+  await open();
+  const options = dialog.elements('button').filter(el => el.getAttribute('role') === 'option');
+  expect(options.map(el => el.textContent)).toEqual(['22:00', '23:00']);
+  await React.act(async () => options[0].click());
+  expect(onChange).toHaveBeenCalledExactlyOnceWith('22');
+  for (const key of ['Escape', 'Tab']) {
+    await open();
+    const event = new WorkbenchEvent('keydown', key);
+    await React.act(async () => { trigger.dispatchEvent(event); });
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(event.defaultPrevented).toBe(key === 'Escape');
+  }
+});
+
 it('keeps keyboard selection when the dropdown opens under a stationary mouse', async () => {
   const onChange = vi.fn();
   Object.assign(dom.document.defaultView, { innerWidth: 800, innerHeight: 600 });

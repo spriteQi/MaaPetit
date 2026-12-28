@@ -298,35 +298,50 @@ export function TaskDetailPanel({
           </div>
         </div>
 
-        {/* Artideck 02b live running telemetry strip between hairlines (Mobile deduplicates progress/elapsed already in subbar) */}
+        {/* Direction B live execution progress banner */}
         {isInstanceRunning && runProgress && (
           isMobile ? (
-            <div className="py-2.5 border-y border-border min-w-0">
-              <div className="text-body text-text-muted">{t('taskItem.currentStep')}</div>
-              <div role="status" className="text-reading font-semibold text-text-primary truncate mt-1">
+            <div className="rounded-panel border border-[var(--mp-selected-border)] bg-[var(--mp-accent-soft)] px-3.5 py-2.5 min-w-0">
+              <div className="text-caption font-semibold text-accent">{t('taskItem.currentStep')}</div>
+              <div role="status" className="text-reading font-semibold text-text-primary truncate mt-0.5">
                 {latestLogMessage ||
                   (taskRunStatus !== 'idle' ? t(`taskItem.status.${taskRunStatus}`) : displayName)}
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-2 @[440px]:grid-cols-3 gap-4 py-3.5 border-y border-border">
-              <div className="min-w-0">
-                <div className="text-body text-text-muted">{t('taskItem.currentStep')}</div>
-                <div role="status" className="text-reading font-semibold text-text-primary truncate mt-1">
+            <div className="rounded-panel border border-[var(--mp-selected-border)] bg-[var(--mp-accent-soft)] px-4 py-3 flex flex-wrap items-center justify-between gap-4">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2 text-caption font-semibold text-accent">
+                  <span className="size-2 rounded-full bg-accent task-running-indicator shrink-0" aria-hidden="true" />
+                  <span>{t('taskItem.currentStep')}</span>
+                </div>
+                <div role="status" className="text-reading font-semibold text-text-primary truncate mt-0.5">
                   {latestLogMessage ||
                     (taskRunStatus !== 'idle' ? t(`taskItem.status.${taskRunStatus}`) : displayName)}
                 </div>
               </div>
-              <div className="min-w-0">
-                <div className="text-body text-text-muted">{t('taskItem.queueProgress')}</div>
-                <div className="text-heading font-semibold text-text-primary tabular-nums mt-1">
-                  {t('taskItem.queueProgressValue', { current: runProgress.currentIndex, total: runProgress.total })}
+              <div className="flex items-center gap-5 shrink-0">
+                <div className="min-w-[116px]">
+                  <div className="flex items-center justify-between gap-2 text-caption text-text-secondary tabular-nums">
+                    <span>{t('taskItem.queueProgress')}</span>
+                    <span className="font-semibold text-text-primary">
+                      {t('taskItem.queueProgressValue', { current: runProgress.currentIndex, total: runProgress.total })}
+                    </span>
+                  </div>
+                  <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-bg-elevated/80">
+                    <div
+                      className="h-full rounded-full bg-accent transition-[width] duration-200"
+                      style={{
+                        width: `${Math.max(4, Math.min(100, Math.round((runProgress.completed / Math.max(1, runProgress.total)) * 100)))}%`,
+                      }}
+                    />
+                  </div>
                 </div>
-              </div>
-              <div className="min-w-0">
-                <div className="text-body text-text-muted">{t('taskItem.elapsedDuration')}</div>
-                <div className="text-heading font-semibold font-mono text-text-primary tabular-nums mt-1">
-                  {elapsedLabel}
+                <div className="text-right">
+                  <div className="text-caption text-text-secondary">{t('taskItem.elapsedDuration')}</div>
+                  <div className="text-heading font-semibold font-mono text-text-primary tabular-nums">
+                    {elapsedLabel}
+                  </div>
                 </div>
               </div>
             </div>

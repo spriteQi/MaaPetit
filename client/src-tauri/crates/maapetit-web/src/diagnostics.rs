@@ -67,6 +67,25 @@ pub(super) async fn directml_adapters() -> impl IntoResponse {
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)
 }
 
+pub(super) async fn inference_benchmark(
+    Json(request): Json<maapetit_core::benchmark::InferenceBenchmarkRequest>,
+) -> impl IntoResponse {
+    match maapetit_core::benchmark::run_inference_benchmark(request).await {
+        Ok(report) => Json(report).into_response(),
+        Err(error) => {
+            let status = StatusCode::from_u16(error.status_code())
+                .unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+            let body = json!({
+                "error": {
+                    "code": error.code(),
+                    "message": error.message(),
+                }
+            });
+            (status, Json(body)).into_response()
+        }
+    }
+}
+
 /// Win32 input requires an unlocked interactive session.
 pub(super) async fn locked() -> Json<bool> {
     Json(maapetit_core::is_workstation_locked())

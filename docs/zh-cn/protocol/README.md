@@ -29,7 +29,7 @@ agent/action/*.py                 (@agent_action / @agent_recognition 装饰器�
   + agent/recognition/*.py
 ```
 
-1. **配置存储层**：桌面客户端与 `ai/mcp_server.py` 读写 `config/mxu-MaaPetit.json`，按配置页（`instances`）保存任务队列与选项值。
+1. **配置存储层**：桌面客户端与 MCP 服务器（`python -m maapetit.mcp`）读写 `config/mxu-MaaPetit.json`，按配置页（`instances`）保存任务队列与选项值。
 2. **接口映射层**：`interface.json` 及其 `import` 分片定义控制器、资源路径、任务入口节点（`entry`）以及每个选项分支对应的 `pipeline_override`。
 3. **流水线与执行层**：MaaFramework 加载 `resource/pipeline/*.json` 与 `resource/model/`，将合并后的 `custom_action_param` 或 `custom_recognition_param` 通过 Agent IPC 传给 Python 进程执行。
 

@@ -28,10 +28,12 @@ pub(super) async fn connect(app_id: &str, secret: String) -> Result<Gateway, Sta
     let url = qq_command_api::qq_gateway_url(&token)
         .await
         .map_err(|_| Status::Network)?;
-    if !url.starts_with("wss://") {
-        return Err(Status::Network);
-    }
-    identify(&url, &token).await
+    connect_validated(&url, &token).await
+}
+
+async fn connect_validated(url: &str, token: &str) -> Result<Gateway, Status> {
+    let url = qq_command_api::validate_qq_gateway_url(url).map_err(|_| Status::Network)?;
+    identify(&url, token).await
 }
 
 async fn identify(url: &str, token: &str) -> Result<Gateway, Status> {
@@ -187,5 +189,23 @@ mod tests {
         })
         .await
         .unwrap();
+    }
+
+    #[tokio::test]
+    async fn connect_validated_rejects_local_and_third_party_urls_before_connecting() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let local_ws = format!("ws://{}", listener.local_addr().unwrap());
+        for url in [local_ws.as_str(), "wss://evil.example/websocket"] {
+            assert!(matches!(
+                connect_validated(url, "secret-token").await,
+                Err(Status::Network)
+            ));
+        }
+        assert!(
+            tokio::time::timeout(Duration::from_millis(50), listener.accept())
+                .await
+                .is_err(),
+            "local websocket listener must never receive a connection or token"
+        );
     }
 }

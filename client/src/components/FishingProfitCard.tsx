@@ -409,10 +409,10 @@ export function FishingProfitCard({
                   </span>
                   <span>100%</span>
                 </div>
-                <div className="flex h-2 overflow-hidden rounded-full bg-bg-panel" aria-hidden="true">
-                  {goldShare > 0 && <div className="bg-amber-500" style={{ width: `${goldShare}%` }} />}
-                  {purpleShare > 0 && <div className="bg-purple-500" style={{ width: `${purpleShare}%` }} />}
-                  {normalShare > 0 && <div className="bg-sky-400" style={{ width: `${normalShare}%` }} />}
+                <div className="flex h-2 gap-px overflow-hidden rounded-full bg-bg-panel" aria-hidden="true">
+                  {goldShare > 0 && <div className="bg-gold" style={{ width: `${goldShare}%` }} />}
+                  {purpleShare > 0 && <div className="bg-purple" style={{ width: `${purpleShare}%` }} />}
+                  {normalShare > 0 && <div className="bg-text-muted/60" style={{ width: `${normalShare}%` }} />}
                 </div>
                 <div className="space-y-1 text-xs tabular-nums">
                   <div className="flex items-center justify-between gap-2">

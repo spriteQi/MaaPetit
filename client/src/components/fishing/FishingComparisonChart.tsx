@@ -55,18 +55,18 @@ function AxisLabel({
     <div className="flex h-[26px] shrink-0 flex-col items-center leading-tight max-w-full">
       <span
         className={clsx(
-          'truncate max-w-full text-micro font-semibold tabular-nums',
+          'truncate max-w-full text-caption font-semibold tabular-nums',
           isA
-            ? 'text-sky-600 dark:text-sky-300 font-bold'
+            ? 'text-[var(--color-blue-text)] font-bold'
             : isB
-              ? 'text-violet-600 dark:text-violet-300 font-bold'
+              ? 'text-[var(--color-purple-text)] font-bold'
               : 'text-text-muted',
         )}
       >
         {isA ? 'A' : isB ? 'B' : compact ? session.dateShort.slice(3) : session.dateShort}
       </span>
       {showVersion && session.appVersion && (
-        <span className="truncate max-w-full text-micro text-text-muted tabular-nums">
+        <span className="truncate max-w-full text-caption text-text-muted tabular-nums">
           {formatAppVersionTag(session.appVersion)}
         </span>
       )}
@@ -234,16 +234,16 @@ export function FishingComparisonChart({
           <>
             <span className="inline-flex items-center gap-1.5 font-semibold text-text-primary">
               {focusSession.isBestCph && (
-                <Crown className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
+                <Crown className="h-3.5 w-3.5 text-[var(--color-gold-text)]" aria-hidden="true" />
               )}
               <span>{focusSession.compactLabel}</span>
               {focusSession.id === sessionAId && (
-                <span className="rounded bg-sky-500/20 px-1 text-micro font-extrabold text-sky-600 dark:text-sky-300">
+                <span className="rounded bg-[var(--color-blue-bg)] px-1 text-caption font-extrabold text-[var(--color-blue-text)]">
                   A
                 </span>
               )}
               {focusSession.id === sessionBId && (
-                <span className="rounded bg-violet-500/20 px-1 text-micro font-extrabold text-violet-600 dark:text-violet-300">
+                <span className="rounded bg-[var(--color-purple-bg)] px-1 text-caption font-extrabold text-[var(--color-purple-text)]">
                   B
                 </span>
               )}
@@ -303,7 +303,7 @@ export function FishingComparisonChart({
                         x={PAD_LEFT - 6}
                         y={y + 3.5}
                         textAnchor="end"
-                        className="fill-text-muted text-micro tabular-nums"
+                        className="fill-text-muted text-caption tabular-nums"
                       >
                         {num(maxCph * ratio)}
                       </text>
@@ -317,8 +317,8 @@ export function FishingComparisonChart({
                     x2={chartWidth - PAD_RIGHT}
                     y1={averageY}
                     y2={averageY}
-                    stroke="#f59e0b"
-                    strokeOpacity="0.75"
+                    stroke="var(--color-gold)"
+                    strokeOpacity="0.85"
                     strokeWidth="1"
                     strokeDasharray="4 3"
                   />
@@ -354,7 +354,7 @@ export function FishingComparisonChart({
                   const isA = session.id === sessionAId;
                   const isB = session.id === sessionBId;
                   const isHovered = session.id === hoverId;
-                  const color = isA ? '#38bdf8' : isB ? '#a78bfa' : 'var(--color-accent)';
+                  const color = isA ? 'var(--color-blue-text)' : isB ? 'var(--color-purple)' : 'var(--color-accent)';
                   return (
                     <g key={session.id}>
                       {(isA || isB || isHovered) && (
@@ -374,7 +374,7 @@ export function FishingComparisonChart({
                           y={Math.max(0, y - 19)}
                           width={12}
                           height={12}
-                          className="text-amber-500"
+                          className="text-[var(--color-gold-text)]"
                           aria-hidden="true"
                         />
                       )}
@@ -464,16 +464,16 @@ export function FishingComparisonChart({
                   >
                     <span
                       className={clsx(
-                        'inline-flex items-center gap-1 text-micro font-bold leading-none tabular-nums',
+                        'inline-flex items-center gap-1 text-caption font-bold leading-none tabular-nums',
                         isA
-                          ? 'text-sky-600 dark:text-sky-300'
+                          ? 'text-[var(--color-blue-text)]'
                           : isB
-                            ? 'text-violet-600 dark:text-violet-300'
+                            ? 'text-[var(--color-purple-text)]'
                             : 'text-text-secondary',
                       )}
                     >
                       {session.isBestCph && (
-                        <Crown className="pointer-events-none h-3.5 w-3.5 text-amber-500" />
+                        <Crown className="pointer-events-none h-3.5 w-3.5 text-[var(--color-gold-text)]" />
                       )}
                       {session.cph > 0 ? formatChartDecimal(session.cph) : '—'}
                     </span>
@@ -484,17 +484,17 @@ export function FishingComparisonChart({
                         className={clsx(
                           'w-full max-w-[36px] rounded-t-lg transition-all duration-200',
                           isA
-                            ? 'bg-gradient-to-t from-sky-500 to-cyan-400 ring-2 ring-sky-400/70'
+                            ? 'bg-[var(--color-blue-text)] ring-2 ring-[var(--color-blue-border)]'
                             : isB
-                              ? 'bg-gradient-to-t from-violet-500 to-fuchsia-400 ring-2 ring-violet-400/70'
+                              ? 'bg-purple ring-2 ring-purple/40'
                               : aboveAvg
-                                ? 'bg-emerald-500/75 group-hover:bg-emerald-500'
+                                ? 'bg-success/75 group-hover:bg-success'
                                 : 'bg-text-muted/35 group-hover:bg-text-muted/60',
                         )}
                       />
                       {avgCph > 0 && (
                         <div
-                          className="pointer-events-none absolute -inset-x-1 border-t border-dashed border-amber-500/75"
+                          className="pointer-events-none absolute -inset-x-1 border-t border-dashed border-gold/80"
                           style={{ bottom: `${(avgCph / maxCph) * 100}%` }}
                         />
                       )}

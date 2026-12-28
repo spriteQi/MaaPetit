@@ -819,23 +819,35 @@ mod tests {
                 "settings":{"externalNotification":{"delivery":{"enable":true},"configs":configs}}
             })
         };
-        let rev = config.commit(0, config_for((0..65).collect())).unwrap();
+        let rev = config.commit(0, config_for((0..64).collect())).unwrap();
         approve_local_receivers(&config);
-        let mut plan =
-            Plan::capture_with_weixin(&config, &config.snapshot(), None, || None).unwrap();
+        let extra = weixin_fixture("wx-extra");
+        let mut plan = Plan::capture_with_weixin(&config, &config.snapshot(), None, || {
+            Some(extra.clone())
+        })
+        .unwrap();
         plan.desktop = None;
         let recipients = plan.recipients();
-        // A display reorder preserves existing explicit grants. Slot 65 was not authorized.
+        // A display reorder preserves existing explicit grants.
         config
-            .commit(rev, config_for((0..66).rev().collect()))
+            .commit(rev, config_for((0..64).rev().collect()))
             .unwrap();
-        let targets = plan.resolve_with_weixin(&config, &config.snapshot(), || None, |_| true);
+        let targets =
+            plan.resolve_with_weixin(&config, &config.snapshot(), || Some(extra.clone()), |_| {
+                true
+            });
         assert_eq!(recipients.len(), 65);
         assert_eq!(targets.len(), 65);
-        for (index, (recipient, (target, _))) in recipients.iter().zip(&targets).enumerate() {
+        for (index, (recipient, (target, _))) in recipients[..64]
+            .iter()
+            .zip(&targets[..64])
+            .enumerate()
+        {
             assert_eq!(recipient.id, format!("slot-{index}"));
             assert_eq!(target.id, recipient.id);
         }
+        assert_eq!(recipients[64].id, "wx-extra");
+        assert_eq!(targets[64].0.id, "wx-extra");
 
         let received = Arc::new(Mutex::new(Vec::new()));
         let log = received.clone();
@@ -857,10 +869,10 @@ mod tests {
         .await;
         server.abort();
         assert_eq!(results.len(), 65);
-        assert!(results.iter().all(|r| r.accepted()));
+        assert!(results[..64].iter().all(|r| r.accepted()));
         let mut paths = received.lock().unwrap().clone();
         paths.sort_unstable();
-        assert_eq!(paths, (0..65).collect::<Vec<_>>());
+        assert_eq!(paths, (0..64).collect::<Vec<_>>());
         let history = serde_json::to_value(notification_delivery_history(&config)).unwrap();
         let entry = &history["automatic"][0];
         assert_eq!(entry["omittedChannels"], 1);

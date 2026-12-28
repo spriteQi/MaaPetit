@@ -365,7 +365,7 @@ export function FirstRunSetup() {
       >
         <TitleBar />
         <div
-          className="mxu-overlay-surface flex flex-col w-full max-w-[700px] max-h-full rounded-xl border border-border bg-bg-primary shadow-2xl overflow-hidden outline-none focus:outline-none"
+          className="mxu-overlay-surface flex flex-col w-full max-w-[700px] max-h-full rounded-xl border border-border bg-bg-elevated shadow-[var(--mp-shadow-dialog)] overflow-hidden outline-none focus:outline-none"
         >
           <div
             data-testid="first-run-scroll-body"

@@ -1,6 +1,6 @@
 # 测试、CI 与发布
 
-本文汇总本地静态校验、单元测试、前后端编译检查命令，以及 GitHub Actions 持续集成、自动化发版、增量更新补丁与备用镜像同步机制。
+提交前先运行清单校验，再按改动范围运行对应测试。面向 `main` 的 PR 会运行 CI，发版需单独触发。
 
 ## 测试范围与用例组织
 
@@ -15,61 +15,60 @@
 ### 1. 源码清单与模型锁校验（`release.py check`）
 
 ```powershell
-uv run --frozen python scripts/release.py check
+uv run --no-project python scripts/release.py check
 ```
 
-该脚本在数秒内完成 8 项完整性核对：
+该脚本核对以下事项，并将最终公开文件列表写入 `.build/source-files.txt`：
 
 1. `uv.lock` 与 `pyproject.toml` 保持同步（`uv lock --check --offline --no-cache`）。
-2. `client/package.json`、`client/src-tauri/tauri.conf.json` 与 `client/src-tauri/Cargo.toml` 三处客户端版本号完全一致。
-3. `build/resource-models.lock.json` 中记录的 3 个 PP-OCRv6 small 文件（`det.onnx`、`rec.onnx`、`keys.txt`）字节大小与 SHA-256 均未篡改。
-4. `interface.json` 的全部 `import` 分片文件与 `languages` 语言包文件在磁盘上均存在。
-5. `changelog.d/` 目录下的全部更新日志碎片文件名符合 `<简短标识>.<feat|opt|fix|refactor|docs>.md` 且仅包含非空单级 `- ` 条目。
-6. 纳入公开源码范围的所有 `.json` 文件（排除采用 JSONC 语法的 `tsconfig*.json`）均可被严格解析。
-7. 所有 `.py` 源文件均可通过 `compile()` 语法编译检查。
-8. 单个公开源文件体积均小于 GitHub `100 MiB` 限制，并将最终公开文件列表写入 `.build/source-files.txt`。
+2. `client/src-tauri/tauri.conf.json` 的 `version` 引用 `../package.json`；`client/src-tauri/Cargo.toml` 的 `[workspace.package].version` 与 `client/package.json` 一致；各 workspace 成员使用 `version.workspace = true`；`Cargo.lock` 中对应本地包版本与前端版本一致。
+3. `build/resource-models.lock.json` 记录的 OCR 模型文件字节大小与 SHA-256 未被改动。
+4. `interface.json` 的全部 `import` 分片与 `languages` 语言包文件存在。
+5. `changelog.d/` 碎片文件名符合 `<简短标识>.<feat|opt|fix|refactor|docs>.md`，且仅包含非空单级 `- ` 条目。
+6. 纳入公开源码范围的 `.json` 文件可被严格解析（`tsconfig*.json` 使用 JSONC，由前端构建检查）。
+7. 所有 `.py` 源文件可通过 `compile()` 语法检查。
+8. 单个公开源文件体积小于 GitHub `100 MiB` 限制。
 
 ### 2. Python 单元测试套件（`pytest`）
 
 ```powershell
-# 跑全量测试套件（uv 会按 .python-version 与 uv.lock 自动同步环境）
+uv sync --frozen
 uv run --frozen ty check
-uv run --frozen pytest
+uv run --frozen pytest -v
 
-# 单独跑某一个测试模块（如文档与 MCP 契约测试）
+# 只检查文档与 MCP
 uv run --frozen pytest tests/test_docs_and_mcp.py -v
 ```
 
-`uv sync --frozen` 会一次性安装全部锁定的运行时与测试依赖（包含 `numpy`、`opencv-python` 与发版卡片单测所需的 `pillow`）。`tests/` 目录覆盖以下核心领域：
+CI 的 Python 作业用 `uv run --frozen pytest -n auto --dist worksteal --durations=20 -v` 并行运行测试。文档预检单独运行 `tests/test_docs_and_mcp.py`，检查双语路径、导航、链接、锚点和手册检索。
 
-- **视觉、钓鱼与寻路**：`test_coastal_ai.py`（`ort_ctypes` 探测与空指针防护）、`test_fishing_and_gold.py`、`test_fishing_hardening.py`、`test_fishing_pr_nav_enhancements.py`（`M` 图定位返海与平滑掉头）、`test_fishing_stats.py`、`test_cooking_vision.py`、`test_rhythm_vision.py`、`test_eat_and_popups.py`、`test_safe_eat_precheck.py`。
-- **节奏挑战音频识别**：`test_rhythm_dsp.py`（NumPy 信号处理对照 SciPy 生成的参考数据）、`test_rhythm_audio.py`（模板、流式检测与回合切分）、`test_rhythm_audio_runtime.py`（在假采集上验证音频会话：预卷、丢失音频补静音、检测线程退出，不访问真实设备）、`test_rhythm_charts.py`（随包谱库及其模型、格式校验与调试 UI 的谱库读写）、`test_rhythm_chart_tracker.py`（在模拟的 LISTEN 小节上验证谱面锁定、曲速分组与网格拟合）、`test_rhythm_song_card.py`（曲目卡的曲名与难度识别）。
-- **前后台控制、画面与 HDR 兼容**：`test_config_and_window.py`、`test_display_profiles.py`（16:9 与 16:10 视口）、`test_hdr_controller_compat.py`、`test_resident_assist.py`、`test_pickup_filter.py`、`test_daily_clock.py`。
-- **游戏音频采集**：`test_game_audio.py`（不打开音频设备；覆盖重采样、时间轴与读游标，并用假 COM 对象检查 WASAPI 调用顺序与引用计数，COM 部分仅在 Windows 上运行）。
-- **多语言、文档导航与发布链路**：`test_i18n_integrity.py`（社区维护的 `vi_vn.json` 与客户端 `vi-VN.ts` 不做严格键集校验，仅检查孤立键、占位符与残留中文）、`test_docs_and_mcp.py`、`test_release_cache.py`、`test_telemetry.py`。
+`tests/` 按业务领域归并用例，主要包括视觉与钓鱼寻路、节奏挑战音频、前后台与画面兼容、游戏音频采集，以及多语言、文档导航与发布链路。新增用例优先补到已有领域文件。
 
 ### 3. 前端类型检查与生产构建
 
 ```powershell
-cd client
-pnpm install --frozen-lockfile
-pnpm test
-pnpm run build
+pnpm --dir client install --frozen-lockfile
+pnpm --dir client run build
+pnpm --dir client test
 ```
 
-`pnpm run build` 先运行 `tsc` 执行全量 TypeScript 类型检查，再运行 `vite build` 验证前端打包产物。
+`pnpm run build` 先运行 `tsc` 做 TypeScript 类型检查，再运行 `vite build`。`pnpm test` 按 `client/vitest.config.ts` 运行匹配 `tests/**/*.test.ts` 的测试。
 
 ### 4. Rust 宿主编译检查与单测
 
+在 `client/src-tauri/` 下按平台复现 CI 的 Rust 检查。干净工作区运行 `cargo clippy`、`cargo build` 或 `cargo test --workspace` 前，需先存在 `client/dist/index.html`。本地可在仓库根目录执行 `pnpm --dir client run build`；CI 会在 Cargo 编译前创建占位文件。
+
 ```powershell
-cd client/src-tauri
-cargo check --locked
-cargo test --locked
+# Linux
+cargo check --workspace --all-targets --locked
+
+# Windows
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo build --workspace --all-targets --locked
+cargo test --workspace --locked
 ```
 
-`client/src-tauri/crates/maapetit-core/src/hdr/` 中的色调映射参数计算、客户区裁剪和四级错误退避状态机均提供脱离窗口环境的纯 Rust 单元测试。
-
-`pnpm test` 按 `client/vitest.config.ts` 的配置运行匹配 `tests/**/*.test.ts` 的测试。CI 的 `client-checks` 运行前端测试与构建，`python-checks` 运行 `uv run --frozen ty check` 和 pytest。文档改动还会在 `preflight` 运行 `test_docs_and_mcp.py`，核对双语文档的导航、链接与锚点。
+`client/src-tauri/crates/system/hdr/src/` 中的色调映射参数计算、客户区裁剪和四级错误退避状态机均提供脱离窗口环境的纯 Rust 单元测试。CI 的 `client-checks` 运行前端测试与构建，`python-checks` 运行 `ty check`、条件警告报告和 pytest。文档改动还会在 `preflight` 运行 `tests/test_docs_and_mcp.py`，核对双语文档的导航、链接与锚点。
 
 ### 灵动岛时间线与 Windows 基线
 
@@ -90,24 +89,35 @@ uv run --frozen --with psutil==7.2.2 --with pywin32==312 python scripts/island_b
 
 ## GitHub Actions 工作流一览
 
-`.github/workflows/` 下的核心工作流如下：
+工作流定义见 [`.github/workflows/`](https://github.com/architect9331/MaaPetit/tree/main/.github/workflows)。下表列出哪些结果会让检查失败，GitHub 是否阻止合并取决于目标分支的保护规则。
 
-| 工作流文件 | 名称 | 触发条件 | 运行环境与职责 |
-| --- | --- | --- | --- |
-| `ci.yml` | `CI` | 针对 `main` 的 `push` 与 `pull_request` | 执行 `preflight` 并按改动范围并行运行 `python-checks`、`client-checks`、`rust-checks`，最终由 `CI Gate` 汇总门禁结果。普通推送和 PR 不触发发版。 |
-| `antispam-guard.yml` | `Anti-Spam Malware Guard` | 新建或编辑 Issue、PR 会话评论或代码评审评论 | `ubuntu-24.04`：检查并移除恶意评论。 |
-| `build-linux.yml` | `Build Linux x86_64` | `workflow_call` 或手动 `workflow_dispatch` | `ubuntu-24.04`：构建便携 `.tar.gz`；指定 `release_tag` 时附加到 GitHub Release，否则仅保留工作流产物。 |
-| `pr-frontend-screenshot.yml` | `PR Frontend Screenshot Check` | 针对 `main` 的 `pull_request`（含编辑正文与标签变更） | 运行 `.github/scripts/pr_frontend_screenshot_check.py`，对改动 `client/src/` 或 `client/index.html` 的非 Draft PR 检查正文是否附带界面截图（纯单测自动放行，纯逻辑改动可用 `no-ui-change: <原因>` 或 `no-screenshot-needed` 标签豁免，仅需只读权限）。
-| `tracking-issue-sync.yml` | `Tracking Issue Sync` | Issue 变更、`main` 分支 `push` 及手动 `workflow_dispatch` | 运行 `.github/scripts/tracking_issue_sync.py`，自动同步追踪帖的 `Part of #N` 关联项、原生 Sub-issue 挂载与复选框状态（不依赖 `pull_request_target`）。 |
-| `issue-triage-commands.yml` | `Issue Triage Commands` | 非 PR 的 Issue 评论创建（`issue_comment: created`） | `ubuntu-24.04`：允许白名单维护者通过 Issue 评论中的 `/close`、`/reopen` 指令开关 Issue。 |
-| `build-windows.yml` | `Build Windows x64` | `main` 或 `release/*` 分支手动 `workflow_dispatch`（可选 `version` 参数） | 执行 `prepare`（定稿版本号与 `CHANGELOG.md`）-> `build`（`windows-2022` 带四层缓存运行 `scripts/build.ps1 -Action Package`）-> `publish`（校验哈希、生成增量包、创建 Git 标签并公开 GitHub Release）。 |
-| `sync-update-mirrors.yml` | `Sync update mirrors` | `workflow_call` 或手动 `workflow_dispatch`（可选 `tag` 参数） | 读取 `build/update-mirrors.json`，在启用 `sourceforge_project` 时通过 SSH 同步完整包、增量包、校验文件与 `releases.json`。 |
-| `mirrorchyan_release.yml` | `mirrorchyan_release` | `workflow_dispatch`（由 `publish` 发起或手动触发） | 在官方仓库 `architect9331/MaaPetit` 下将最新 `MaaPetit-v*-win-x86_64.zip` 上传至 Mirror酱分发节点。 |
-| `mirrorchyan_release_note.yml` | `mirrorchyan_release_note` | 编辑 Release 时自动触发（`release: edited`），或通过 `workflow_dispatch`（由 `publish` 发起或手动触发） | 将对应标签的 Release 更新说明同步至 Mirror酱。 |
+| 工作流文件 | 触发条件 | 用途与对 PR 的影响 |
+| --- | --- | --- |
+| `ci.yml` | 向 `main` 提 PR 或推送 | `CI Gate` 汇总路径检测、预检和按路径选中的测试。必跑作业失败或跳过都会使门禁失败。 |
+| `architecture.yml` | 向 `main` 提 PR、推送或手动运行 | 独立运行 `deslop-please` 和 Ruff。发现问题只报告，扫描失败或报告格式异常会使 Architecture 失败。 |
+| `pr-frontend-screenshot.yml` | 面向 `main` 的 PR，且改动命中 `client/src/**`、`client/index.html`、本工作流或 `.github/scripts/pr_frontend_screenshot_check.py`；事件包括新建、编辑、重新打开、转为待评审、更新提交或增删标签 | 独立检查前端截图。缺少截图且无豁免时检查失败。`__tests__`、`__mocks__`、测试文件和 `*.d.ts` 不计入界面改动。草稿 PR 与无 UI 变更由检查脚本返回 `PASS`。 |
+| `antispam-guard.yml` | 新建或编辑 Issue 评论、PR 会话评论或行内评审评论 | 检测并移除恶意评论，不参与合并检查。 |
+| `issue-triage-commands.yml` | 新建 Issue 评论，排除 PR | 执行白名单维护者的 `/close`、`/reopen`，不参与合并检查。 |
+| `tracking-issue-sync.yml` | Issue 新建、编辑（跳过机器人编辑）、关闭或重开，推送到 `main` 或手动运行 | 同步追踪帖、子议题与复选框，不参与合并检查。 |
+| `build-windows.yml` | 在默认分支、`main` 或 `release/*` 手动运行 | 定稿版本、构建 Windows x64 包并发布，非 PR 检查。 |
+| `build-linux.yml` | 由其他工作流调用或手动运行 | 构建 Linux x86_64 便携包，可追加到指定 Release，非 PR 检查。 |
+| `build-macos.yml` | 由其他工作流调用或手动运行 | 构建 macOS ARM64 的 `.dmg` 和 `.zip`，支持备用运行器和延迟重试，非 PR 检查。 |
+| `sync-update-mirrors.yml` | 由其他工作流调用或手动运行 | 启用 SourceForge 时同步附件与版本索引，非 PR 检查。 |
+| `mirrorchyan_release.yml` | 发版流程派发或手动运行 | 将 Windows x64 运行包上传至 Mirror酱，非 PR 检查。 |
+| `mirrorchyan_release_note.yml` | 工作流派发、手动运行或编辑标签以 `v` 开头的 Release | 同步 Mirror酱更新说明，非 PR 检查。 |
+
+`ci.yml` 的 `changes` 根据路径选择作业。`preflight` 始终校验源码清单，按需检查 `.github/` 下的 YAML 和文档与 MCP 契约。未命中路径的 Python、前端和 Rust 作业允许跳过。Architecture 和截图检查独立于 `CI Gate`。
+
+`Python & Manifest Checks` 在常规 `ty check` 通过后另报两类警告。Actions 摘要按规则计数，展开「Report Python condition warnings」可查文件和行号。警告本身不影响门禁，类型错误或命令失败仍会使作业失败。
+
+- `redundant-condition-strict` 提示条件可能恒真或恒假。截图期间用户可能停止任务，应保留截图后的 `runtime.stopped` 检查。
+- `truthiness-test-of-none-union` 提示判断可能混淆 `None` 与其他假值。若超时值 `0` 表示立即超时，`None` 表示采用默认值，应显式判断 `is None`。
+
+按文件复现命令和架构报告处理方法见[贡献指南](contributing.md#设计约定与架构报告)。
 
 ## GitHub 发布流程与版本定稿规则
 
-`publish` 确认已发布后，用 `gh workflow run` 分别派发 Mirror酱安装包与更新说明工作流，传入同一标签。随后 `linux` 作业自动调用 `build-linux.yml`，以定稿提交构建并追加 Linux `.tar.gz`；`mirrors` 作业仅在 `prepare` 检测到 `sourceforge_project` 已配置时自动调用 `sync-update-mirrors.yml`。
+`prepare` 定稿并确认需要构建后，Windows 和 macOS 并行构建。`publish` 确认发布后派发 Mirror酱工作流，`linux` 开始构建 Linux 包，`macos-publish` 将构建成功的 macOS 包追加到同一 Release。配置了 `sourceforge_project` 时，`mirrors` 在 `publish` 成功后调用 `sync-update-mirrors.yml`。
 
 日常开发提交与合并只同步源码，不自动发版。开发者将用户可见的改动作为独立碎片文件累积在 `changelog.d/` 目录下（同时兼容历史上已写入 `CHANGELOG.md` 顶部 `## [待发布]` 的条目）。需要发布新版本时，可在 `main` 或独立的 `release/*` 分支（例如 `release/0.2.5`，便于公测封版期间 `main` 继续合入新 PR）手动触发 `Build Windows x64` 工作流：
 

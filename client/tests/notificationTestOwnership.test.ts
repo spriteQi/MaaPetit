@@ -116,3 +116,16 @@ it.each([{ type: qq.type, id: hook.id }, { type: hook.type, id: 'other' }])(
     }
   },
 );
+
+it('reports a failed add without changing the saved channels or delivery switch', () => {
+  const original = store().externalNotification;
+  const full = { ...original, delivery: { ...original.delivery, enable: false },
+    configs: Array.from({ length: 64 }, (_, i) => ({ ...hook, id: String(i) })) };
+  useAppStore.setState({ externalNotification: full });
+  try {
+    expect(store().addExternalNotificationConfig(qq)).toBe(false);
+    expect(store().externalNotification).toBe(full);
+  } finally {
+    useAppStore.setState({ externalNotification: original });
+  }
+});

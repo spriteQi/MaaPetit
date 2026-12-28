@@ -4,6 +4,7 @@ use log::{debug, info};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::Arc;
+use super::notification_ipc_guard::{check_direct_notification_ipc, require_weixin_access, MAX_DIRECT_NOTIFICATION_TITLE_BYTES, MAX_DIRECT_NOTIFICATION_CONTENT_BYTES};
 use tauri::{Manager, State};
 
 use maapetit_aggregator::{
@@ -29,6 +30,12 @@ use maapetit_update::{ChangesJson, DownloadResult, GitHubFetchError, GitHubRelea
 // ============================================================================
 // Aggregator
 // ============================================================================
+
+/// Read the public Bugu Tunes catalog through the fixed local proxy.
+#[tauri::command]
+pub async fn get_bugu_tunes_songs() -> Result<Value, String> {
+    maapetit_web::music_library::get_bugu_tunes_songs_impl().await
+}
 
 #[tauri::command]
 pub async fn aggregator_fetch(
@@ -1254,33 +1261,6 @@ fn check_weixin(window: &tauri::WebviewWindow) -> Result<(), weixin::Fault> {
     require_weixin_access(window.label(), option_env!("VITE_CLAWBOT_LAB") != Some("1"))
 }
 
-fn require_weixin_access(label: &str, live: bool) -> Result<(), weixin::Fault> {
-    if label != "main" || !live {
-        return Err(weixin::Fault::DesktopOnly);
-    }
-    Ok(())
-}
-
-fn check_notification_window(
-    window: &tauri::WebviewWindow,
-    configs: &[NotificationConfig],
-) -> Result<(), &'static str> {
-    if configs.iter().any(|c| c.kind == "systemNotification") {
-        return Err("Desktop command required");
-    }
-    if configs.iter().any(|c| c.kind == "clawbotLive") {
-        check_weixin(window).map_err(weixin::Fault::hint)?;
-    }
-    Ok(())
-}
-
-#[test]
-fn weixin_requires_main_window_and_rejects_lab() {
-    assert!(require_weixin_access("main", true).is_ok());
-    assert!(require_weixin_access("main", false).is_err());
-    assert!(require_weixin_access("overlay", true).is_err());
-}
-
 #[tauri::command]
 pub async fn wx_start(
     window: tauri::WebviewWindow,
@@ -1368,7 +1348,7 @@ pub async fn send_external_notifications(
     title: String,
     content: String,
 ) -> Result<Vec<NotificationChannelResult>, &'static str> {
-    check_notification_window(&window, &configs)?;
+    check_direct_notification_ipc(&window, &configs, &title, &content, false)?;
     Ok(maapetit_notification::send_external_notifications(configs, title, content).await)
 }
 
@@ -1379,7 +1359,7 @@ pub async fn send_external_notifications_v2(
     title: String,
     content: String,
 ) -> Result<Vec<ChannelDeliveryResult>, &'static str> {
-    check_notification_window(&window, &configs)?;
+    check_direct_notification_ipc(&window, &configs, &title, &content, false)?;
     Ok(maapetit_notification::send_external_notifications_v2(configs, title, content).await)
 }
 
@@ -1390,7 +1370,7 @@ pub async fn test_external_notification(
     title: String,
     content: String,
 ) -> Result<(), String> {
-    check_notification_window(&window, std::slice::from_ref(&config))?;
+    check_direct_notification_ipc(&window, std::slice::from_ref(&config), &title, &content, false)?;
     maapetit_notification::test_external_notification(config, title, content).await
 }
 
@@ -1401,7 +1381,7 @@ pub async fn test_external_notification_v2(
     config: NotificationConfig,
     locale: Option<String>,
 ) -> Result<ChannelDeliveryResult, &'static str> {
-    check_notification_window(&window, std::slice::from_ref(&config))?;
+    check_direct_notification_ipc(&window, std::slice::from_ref(&config), "", "", true)?;
     Ok(maapetit_app::test_notification(&state, config, locale).await)
 }
 
@@ -1700,6 +1680,11 @@ pub async fn submit_subscription_notification(
 ) -> Result<Vec<maapetit_notification::ChannelDeliveryResult>, String> {
     if window.label() != "main" {
         return Err("仅桌面主窗口可提交订阅提醒".into());
+    }
+    if title.len() > MAX_DIRECT_NOTIFICATION_TITLE_BYTES
+        || body.len() > MAX_DIRECT_NOTIFICATION_CONTENT_BYTES
+    {
+        return Err("Notification content too large".into());
     }
     Ok(maapetit_app::submit_subscription_notification(&state, &token, title, body).await)
 }

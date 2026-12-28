@@ -77,7 +77,18 @@
         { "path": "**/*.[pP][nN][gG]" },
         { "path": "**/*.[jJ][pP][gG]" },
         { "path": "**/*.[jJ][pP][eE][gG]" },
-        { "path": "**/*.[wW][eE][bB][pP]" }
+        { "path": "**/*.[wW][eE][bB][pP]" },
+        { "path": "**/*.[mM][pP]3" },
+        { "path": "**/*.[wW][aA][vV]" },
+        { "path": "**/*.[mM]4[aA]" },
+        { "path": "**/*.[oO][gG][gG]" },
+        { "path": "**/*.[fF][lL][aA][cC]" },
+        { "path": "**/*.[aA][aA][cC]" },
+        { "path": "**/*.[oO][pP][uU][sS]" },
+        { "path": "**/*.[wW][eE][bB][mM]" },
+        { "path": "**/*.[mM][iI][dD]" },
+        { "path": "**/*.[mM][iI][dD][iI]" },
+        { "path": "**/*.[kK][aA][rR]" }
       ]
     },
     "fs:allow-appdata-read-recursive",

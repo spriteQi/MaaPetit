@@ -12,6 +12,7 @@ import {
   Bell,
   Bot,
   FileText,
+  Gauge,
   Gamepad2,
   Globe,
   Info,
@@ -50,6 +51,7 @@ import {
   PrivacySection,
   LogsStorageSection,
   BackupSection,
+  BenchmarkSection,
   NetworkSection,
   GeneralSection,
   NotificationSection,
@@ -76,6 +78,7 @@ const SETTINGS_NAV_ICONS: Record<SettingsNavIcon, LucideIcon> = {
   globe: Globe,
   refresh: RefreshCw,
   terminal: Terminal,
+  gauge: Gauge,
   feedback: MessageSquareWarning,
   info: Info,
 };
@@ -335,6 +338,7 @@ export function SettingsPage({ onClose }: SettingsPageProps) {
     backup: <BackupSection />,
     network: <NetworkSection />,
     update: <UpdateSection mode="update" />,
+    benchmark: <BenchmarkSection />,
     debug: <DebugSection />,
     feedback: <FeedbackSection failure={failure} />,
     about: <AboutSection />,
@@ -377,14 +381,14 @@ export function SettingsPage({ onClose }: SettingsPageProps) {
       />
       {/* 主体区域：左侧纯文本目录 + 右侧单分组全宽内容 */}
       <div ref={panesRef} className="mp-page-panes flex-1 min-h-0 flex overflow-hidden relative">
-        {/* 桌面端：左侧固定目录索引 */}
+        {/* 桌面端：左侧固定目录索引浮岛 */}
         {!isMobile && (
           <FloatingScroll
             as="nav"
-            frameClassName="w-[204px] shrink-0 border-r border-border/60 bg-bg-secondary/55 backdrop-blur-md"
+            frameClassName="mp-island-pane w-[196px] shrink-0"
             ref={settingsNavRef}
             aria-label={t('settings.title')}
-            className="mp-pane-scroll relative flex flex-col gap-0.5 px-2.5 py-2.5"
+            className="mp-pane-scroll relative flex flex-col gap-0.5 p-2.5"
           >
             {!matches && <SelectionIndicator
               containerRef={settingsNavRef}
@@ -445,11 +449,11 @@ export function SettingsPage({ onClose }: SettingsPageProps) {
           </FloatingScroll>
         )}
 
-        {/* 右侧单分组全宽内容 */}
+        {/* 右侧单分组全宽内容浮岛 */}
         <span className="sr-only" role="status">
           {tocItems.filter((item) => item.id === effectiveSection).map((item) => t(item.labelKey))}
         </span>
-        <FloatingScroll className="mp-pane-scroll" ref={scrollContainerRef}>
+        <FloatingScroll frameClassName="mp-island-pane flex-1" className="mp-pane-scroll" ref={scrollContainerRef}>
           <div className="w-full min-h-[calc(100%-var(--mp-pane-inset))] flex flex-col px-3 py-4 md:px-6 md:py-5">
             {matches?.size === 0 && <p role="status" className="py-8 text-center text-text-muted">{t('settings.searchEmpty')}</p>}
             <div hidden={effectiveSection !== originalSection} className="contents">
@@ -490,14 +494,14 @@ export function SettingsPage({ onClose }: SettingsPageProps) {
       {/* Undo 删除提示 */}
       {undoDeletedAccent && (
         <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50">
-          <div className="mxu-overlay-surface flex items-center gap-3 px-4 py-3 rounded-xl border border-border bg-bg-secondary shadow-2xl">
+          <div className="mxu-overlay-surface flex items-center gap-3 px-4 py-2.5 rounded-xl border border-border bg-bg-elevated shadow-[var(--mp-shadow-popover)]">
             <span className="text-sm text-text-secondary">
               {t('settings.customAccentDeleted', { name: undoDeletedAccent.name })}
             </span>
             <button
               type="button"
               onClick={handleUndoDeleteAccent}
-              className="px-3 py-1.5 rounded-lg text-sm font-medium bg-bg-tertiary hover:bg-bg-hover text-text-secondary transition-colors"
+              className="mp-btn mp-btn-sm"
             >
               {t('common.undo')}
             </button>

@@ -1,5 +1,6 @@
 import { Copy, Pause, Play, SkipBack } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { SelectDropdown } from '@/components/ui/SelectDropdown';
 import { SwitchTrack } from '@/components/ui/SwitchTrack';
 import type { StoryWords } from '../locales';
 import { useStory } from '../store';
@@ -33,6 +34,8 @@ function RecognitionPreview() {
 const keys = ['Ctrl', 'Alt', 'Ctrl+Shift', 'Shift', ''].flatMap(modifier =>
   [1, 2, 3, 4, 6, 7, 8, 9, 10, 11].map(n => [modifier, 'F' + n].filter(Boolean).join('+'))
 ).filter(key => key !== 'Alt+F4');
+
+const keyOptions = keys.map(key => ({ value: key, label: key }));
 
 export function SessionControls({ words }: { words: StoryWords }) {
   const { hotkey, setKey, preview, setPreview, phase, busy, cursor, lines, copy, automatic, autoStage, pending, resolvePending } = useStory();
@@ -75,12 +78,19 @@ export function SessionControls({ words }: { words: StoryWords }) {
         </section>
       )}
       {!review && <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
-        <label className="flex items-center gap-3">{automatic ? t.toggle : words.next}
-          <select className="mp-input mp-control-sm" value={hotkey}
-            disabled={busy || phase === 'running' || phase === 'done'} onChange={e => setKey(e.target.value)}>
-            {keys.map(key => <option key={key}>{key}</option>)}
-          </select>
-        </label>
+        <div className="flex items-center gap-3">
+          <span>{automatic ? t.toggle : words.next}</span>
+          <SelectDropdown
+            ariaLabel={automatic ? t.toggle : words.next}
+            value={hotkey}
+            disabled={busy || phase === 'running' || phase === 'done'}
+            onChange={setKey}
+            align="start"
+            minMenuWidth={132}
+            triggerClassName="mp-control-sm"
+            options={keyOptions}
+          />
+        </div>
         <label className="flex cursor-pointer items-center gap-2">{words.preview}
           <input type="checkbox" className="peer sr-only" checked={preview} onChange={e => setPreview(e.target.checked)} />
           <SwitchTrack checked={preview} />

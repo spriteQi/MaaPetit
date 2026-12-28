@@ -2,13 +2,19 @@
 
 `src/maapetit/mcp/`（通过 `python -m maapetit.mcp` 启动）是 MaaPetit 随包附带的本地 Model Context Protocol（MCP）服务器，供用户使用自有 AI 客户端（如 Codex、Claude Code、Cursor 等）查询任务说明并辅助完成首次配置（`ai/mcp_server.py` 保留弃用兼容垫片至 `v0.4.0`）。
 
-该服务仅依赖 Python 标准库，直接由运行包内置的 `./python/python.exe`（Windows）或 `./python/bin/python3`（Linux）启动，不发起任何网络请求，不暴露 `resources/*`、`prompts/*` 或 `sampling/*` 接口，仅声明 `tools` 能力（共 12 个工具）。任何模式下均无法启动任务、操控游戏窗口或读取账号凭据。
+该服务仅依赖 Python 标准库，直接由运行包内置的 `./python/python.exe`（Windows）或 `./python/bin/python3`（Linux）启动，不发起任何网络请求，不暴露 `resources/*`、`prompts/*` 或 `sampling/*` 接口，仅声明 `tools` 能力。任何模式下均无法启动任务、操控游戏窗口或读取账号凭据。
+
+## 源码入口
+
+- `src/maapetit/mcp/__main__.py` 启动 `src/maapetit/mcp/server.py` 的 stdio 循环。服务端在此注册工具、生成输入 Schema 和分派请求。
+- `src/maapetit/mcp/shared.py` 定义协议版本、数据路径、写入开关和错误类型。`src/maapetit/mcp/__init__.py` 保留原有导入，子模块从实际定义处取用。
+- `src/maapetit/mcp/queries.py` 执行只读配置查询，`src/maapetit/mcp/manual.py` 读取手册，`src/maapetit/mcp/mutations.py` 执行配置写入。`src/maapetit/mcp/task_schema.py` 解析清单并校验任务与选项，`src/maapetit/mcp/config_store.py` 负责配置读写、加锁和备份。
 
 ## 传输层与 JSON-RPC 2.0 握手
 
 ### stdio 帧格式
 
-- **编码与分隔**：标准输入（`stdin`）与标准输出（`stdout`）在启动时强制重配置为 `UTF-8` 与 `\n` 换行（`newline="\n"`），防止 Windows 控制台管道破坏中文字符或混入 `\r\n`。每条 JSON-RPC 2.0 消息占单行。
+- **编码与分隔**：标准输入和标准输出使用 UTF-8。每条 JSON-RPC 2.0 消息占一行，输出用 `\n` 分隔并逐条刷新。
 - **协议版本**：`PROTOCOL_VERSION = "2025-06-18"`。
 - **输入处理**：服务会忽略空行、非法 JSON 行、非对象的 JSON 值和不含 `"id"` 的通知（如 `notifications/initialized`），继续读取下一行。
 
@@ -18,7 +24,7 @@
 | --- | --- |
 | `initialize` | 返回 `protocolVersion`（`"2025-06-18"`）、`capabilities: {"tools": {}}`、`serverInfo: {"name": "maapetit", "version": "<interface.json 版本>"}` 以及中文操作守则 `instructions` |
 | `ping` | 返回空对象 `{}` |
-| `tools/list` | 返回当前权限模式下可用的工具数组 `{"tools": [...]}`（只读模式 5 个，`--allow-write` 模式 12 个）；每个工具的 `inputSchema` 均带 `"additionalProperties": false` |
+| `tools/list` | 返回当前权限模式下可用的工具数组 `{"tools": [...]}`；每个工具的 `inputSchema` 均带 `"additionalProperties": false` |
 | `tools/call` | 按 `params.name` 与 `params.arguments` 执行工具，返回 `{"content": [{"type": "text", "text": "..."}], "isError": false \| true}` |
 | 其他未知方法 | 返回 JSON-RPC 标准错误 `"error": {"code": -32601, "message": "Method not found: <method>"}` |
 
@@ -26,7 +32,7 @@
 
 顶层 `params` 应为对象，省略或传入 `null` 时按空对象处理。传入其他类型时，服务返回带有原请求 `id` 的 JSON-RPC 错误 `-32602`，并继续处理后续请求。
 
-`params.arguments` 的顶层参数名必须在该工具的 `inputSchema.properties` 中声明。即使值为 `null`，未知参数也会使调用在执行前返回 `isError: true`，不会写入配置或生成备份。例如，追加预设应传 `mode: "append"`，误写成 `mod` 会被拒绝。已声明的可选参数仍可传 `null` 以使用默认值。
+`params.arguments` 省略或为 `null` 时按空对象处理，传入其他非对象值时返回 `isError: true`。顶层参数名必须在该工具的 `inputSchema.properties` 中声明。即使值为 `null`，未知参数也会使调用在执行前返回 `isError: true`，不会写入配置或生成备份。例如，追加预设应传 `mode: "append"`，误写成 `mod` 会被拒绝。已声明的可选参数仍可传 `null` 以使用默认值。
 
 如果本地配置的字段类型不正确，例如 `settings` 为 `null` 或配置页的 `tasks` 不是数组，读取该配置的工具会返回 `isError: true` 并指出出错位置。服务不会改写配置或生成备份。同一会话仍可调用 `list_tasks` 等无需读取配置的工具，修正文件后可直接重试。
 
@@ -50,20 +56,20 @@
 
 ## 启动参数与权限模式
 
-| 模式 | 启动命令示例 | 暴露工具数 | 权限边界 |
-| --- | --- | --- | --- |
-| 只读模式（默认） | `./python/python.exe -m maapetit.mcp`（Linux 为 `./python/bin/python3`） | 5 个只读工具 | 仅读取版本、运行状态、`config/mxu-MaaPetit.json`、任务/预设/选项定义与用户手册 |
-| 写入模式 | `./python/python.exe -m maapetit.mcp --allow-write`（Linux 为 `./python/bin/python3`） | 5 个只读 + 7 个写入工具 | 允许切换任务启用状态、增删/重排任务队列、应用任务预设、修改任务选项与全局 `GameKey*` 键位 |
+| 模式 | 启动命令示例 | 权限边界 |
+| --- | --- | --- |
+| 只读模式（默认） | `./python/python.exe -m maapetit.mcp`（Linux 为 `./python/bin/python3`） | 仅读取版本、运行状态、`config/mxu-MaaPetit.json`、任务/预设/选项定义与用户手册 |
+| 写入模式 | `./python/python.exe -m maapetit.mcp --allow-write`（Linux 为 `./python/bin/python3`） | 允许切换任务启用状态、增删/重排任务队列、应用任务预设、修改任务选项与全局 `GameKey*` 键位 |
 
-桌面客户端「设置 → AI 助手」页面会根据用户是否勾选允许写入，自动生成带本机绝对路径的接入命令。
+桌面客户端「设置 → 通知与互联 → AI 助手与 MCP」页面会根据用户是否勾选允许写入，自动生成带本机绝对路径的接入命令。
 
 ## 写入前置检查与原子备份
 
 旧配置中若仍有密码型输入保存在普通值中，MCP 将在写入备份前停止。请先用桌面端打开并保存配置，关闭客户端后再试。
 
-所有 7 个写入工具在落盘前都会依次执行 `writable_config()`、`checked_value()`（或队列/预设合法性校验）与 `save_config()` 三道保护：
+写入工具经 `writable_config()` 取得锁并读取配置，校验操作参数后调用 `save_config()`。锁持有到备份和原子替换结束。
 
-1. **写入开关检查**：未传入 `--allow-write` 时，写入工具不会在 `tools/list` 中注册；即使客户端强行通过 `tools/call` 调用，也会因找不到工具或 `ALLOW_WRITE == False` 被拦截。
+1. **写入开关检查**：未传入 `--allow-write` 时，写入工具不会在 `tools/list` 中注册；即使客户端强行通过 `tools/call` 调用，也会因找不到工具或 `shared.ALLOW_WRITE == False` 被拦截。
 2. **写入互斥**　保留桌面端进程检测（Windows 用 `tasklist`，Linux 用 `/proc`，macOS 用 `ps`）。在读取待修改配置前，MCP 还会尝试独占当前数据目录的 `config/host.lock`，直到备份和原子替换完成。桌面端、无头服务 `maapetitd` 或另一个写入工具持锁时立即拒绝修改。检测失败或无法加锁时也拒绝写入，只读查询仍可用。锁文件可以在退出后保留，无需删除。
 3. **已有配置文件检查**：`config/mxu-MaaPetit.json` 必须已存在。若用户尚未打开过客户端，工具会提示先启动一次 MaaPetit 完成首次初始化并关闭后再继续，避免生成残缺的顶层配置结构。
 4. **选项定义严格校验**：对照 `interface.json` 及其 `import` 分片合并后的选项定义验证类型与取值：
@@ -79,7 +85,7 @@
    - 替换成功后，MCP 保留本次快照和修改时间最近的 19 份旧备份，修改时间相同时按文件名排序。若有旧备份无法删除，保存仍然成功，数量可暂时超过 `MAX_BACKUPS = 20` 份。下次成功保存时会再次清理。
    - 返回字段 `backup` 优先展示相对 `ROOT` 的路径。配置目录位于 `MAAPETIT_DATA_DIR` 或 macOS `.app` 外部数据目录时，自动回退为相对 `DATA_DIR` 或完整备份路径。
 
-## 全部 12 个工具定义
+## 工具定义
 
 ### 1. `get_setup_status`（只读）
 

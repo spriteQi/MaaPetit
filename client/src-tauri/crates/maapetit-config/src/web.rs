@@ -222,6 +222,9 @@ fn notification_inputs<'a>(
     let mut slots = HashSet::new();
     let mut inputs = Vec::new();
     let items = incoming.as_array().ok_or(Invalid("缺少列表"))?;
+    if items.len() > crate::MAX_NOTIFICATION_CHANNELS.max(saved.as_array().map_or(0, Vec::len)) {
+        return Err(Invalid("通知渠道数量超过上限（最多 64 个）"));
+    }
     for (index, item) in items.iter().enumerate() {
         // A placeholder carries no editable data. Only the checked host
         // revision can supply its contents when the channels are merged.
@@ -643,6 +646,9 @@ impl ConfigChange {
         config["instances"] = Array(instances);
         if !manage && !access::unchanged(previous_config, &config, project) {
             return Err(Invalid("请在宿主或通过本机回环管理凭证"));
+        }
+        if !manage && access::bot_privileges_escalated(previous_config, &config) {
+            return Err(Invalid("请在宿主或通过本机回环开启 Bot 指令或远程控制"));
         }
         Ok(config)
     }
@@ -1397,5 +1403,159 @@ mod tests {
             "300"
         );
         remove_dir_all(data).unwrap();
+    }
+
+    #[test]
+    fn web_save_rejects_notification_channels_over_limit_and_accepts_exact_limit() {
+        let dir = temp_dir().join(format!(
+            "maapetit-channel-limit-web-{}-{}",
+            process_id(),
+            Local::now().timestamp_micros()
+        ));
+        let store = AppConfigState::open(&dir, &dir);
+        let make_channels = |count: usize| -> Vec<Value> {
+            (0..count)
+                .map(|i| {
+                    json!({
+                        "id": format!("ch-{i}"),
+                        "type": "customWebhook",
+                        "enabled": true,
+                        "url": format!("https://example.com/hook/{i}"),
+                        "headers": "",
+                        "body": "{\"text\":\"{{content}}\"}"
+                    })
+                })
+                .collect()
+        };
+
+        let over = store.apply_web(
+            from_value(json!({
+                "revision": 0,
+                "config": {
+                    "settings": {
+                        "externalNotification": {
+                            "delivery": {"enable": true},
+                            "configs": make_channels(crate::MAX_NOTIFICATION_CHANNELS + 1)
+                        }
+                    },
+                    "instances": []
+                }
+            }))
+            .unwrap(),
+        );
+        assert!(matches!(over, Err(CommitError::Invalid(_))));
+        assert_eq!(store.snapshot().revision, 0);
+
+        let exact = store.apply_web(
+            from_value(json!({
+                "revision": 0,
+                "config": {
+                    "settings": {
+                        "externalNotification": {
+                            "delivery": {"enable": true},
+                            "configs": make_channels(crate::MAX_NOTIFICATION_CHANNELS)
+                        }
+                    },
+                    "instances": []
+                }
+            }))
+            .unwrap(),
+        );
+        assert!(exact.is_ok());
+        assert_eq!(
+            store.snapshot().value["settings"]["externalNotification"]["configs"]
+                .as_array()
+                .unwrap()
+                .len(),
+            crate::MAX_NOTIFICATION_CHANNELS
+        );
+        remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn non_loopback_web_can_only_disable_or_preserve_bot_command_and_control_switches() {
+        let dir = temp_dir().join(format!(
+            "maapetit-bot-access-web-{}-{}",
+            process_id(),
+            Local::now().timestamp_micros()
+        ));
+        let store = AppConfigState::open(&dir, &dir);
+        let save = |revision: u64, delivery: Value, manage: bool| {
+            store.apply_web_with_access(
+                from_value(json!({
+                    "revision": revision,
+                    "config": {
+                        "settings": {
+                            "externalNotification": {
+                                "delivery": delivery,
+                                "configs": []
+                            }
+                        },
+                        "instances": []
+                    }
+                }))
+                .unwrap(),
+                manage,
+            )
+        };
+
+        // Non-loopback cannot turn on botCommands, legacy qqCommands, or botControl.
+        for delivery in [
+            json!({"botCommands": true, "botControl": false}),
+            json!({"qqCommands": true}),
+            json!({"botCommands": false, "botControl": true}),
+        ] {
+            assert!(matches!(save(0, delivery, false), Err(CommitError::Invalid(_))));
+        }
+        assert_eq!(store.snapshot().revision, 0);
+
+        // Loopback can turn on botCommands only.
+        let rev = save(0, json!({"botCommands": true, "botControl": false}), true)
+            .unwrap()
+            .revision;
+        assert_eq!(rev, 1);
+
+        // Non-loopback still cannot escalate botControl from false to true.
+        assert!(matches!(
+            save(rev, json!({"botCommands": true, "botControl": true}), false),
+            Err(CommitError::Invalid(_))
+        ));
+
+        // Loopback turns on botControl too.
+        let rev = save(rev, json!({"botCommands": true, "botControl": true}), true)
+            .unwrap()
+            .revision;
+        assert_eq!(rev, 2);
+
+        // Non-loopback may keep both enabled during unrelated edits.
+        let rev = save(
+            rev,
+            json!({"botCommands": true, "botControl": true, "detailLevel": "compact"}),
+            false,
+        )
+        .unwrap()
+        .revision;
+        assert_eq!(rev, 3);
+
+        // Non-loopback may disable botControl and botCommands.
+        let rev = save(rev, json!({"botCommands": true, "botControl": false}), false)
+            .unwrap()
+            .revision;
+        assert_eq!(rev, 4);
+        assert_eq!(
+            store.snapshot().value["settings"]["externalNotification"]["delivery"]["botControl"],
+            false
+        );
+
+        let rev = save(rev, json!({"botCommands": false, "botControl": false}), false)
+            .unwrap()
+            .revision;
+        assert_eq!(rev, 5);
+        assert_eq!(
+            store.snapshot().value["settings"]["externalNotification"]["delivery"]["botCommands"],
+            false
+        );
+
+        remove_dir_all(dir).unwrap();
     }
 }

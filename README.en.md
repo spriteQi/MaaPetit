@@ -23,15 +23,44 @@ Powered by [MaaFramework](https://github.com/MaaXYZ/MaaFramework) & [MXU](https:
 
 </div>
 
+> [!CAUTION]
+>
+> Please beware of unofficial redistributions, bundled paid packages, or accounts impersonating the project with "ban-proof" claims. Downloads from unofficial sources may contain **malware or tampered binaries** and are usually outdated. Always download from official channels such as [GitHub Releases](https://github.com/architect9331/MaaPetit/releases) or the [official website](https://maapetit.com).
+
+## ⚠️ Disclaimer & Risk Notice
+
+> [!NOTE]
+>
+> MaaPetit is a third-party open-source utility that simplifies repetitive gameplay in *Petit Planet* solely through visual, OCR, and audio recognition combined with simulated keyboard/mouse input. It does not read or modify game process memory, inject code into the game process, or alter any game files or data.
+>
+> This project complies with applicable laws and regulations, is free and open-source, and is intended strictly for personal learning and technical exchange. Do not use it for any commercial or for-profit purpose.
+
+1. **Intended Use**: This project (MaaPetit) is a non-profit open-source tool created solely for personal study and exchange of image recognition and automated testing techniques. Do not use it for commercial gain or any unlawful purpose.
+2. **Copyright & Non-Affiliation**: All copyrights to game visuals, text, icons, and related assets belong to the respective game developer and operator. This is an independent third-party open-source project and is not affiliated with the official *Petit Planet* team.
+3. **Completely Free**: This project is completely free and open-source on GitHub ([MirrorChyan](https://mirrorchyan.com/zh/projects?rid=MaaPetit&source=maapetit_readme) is strictly an optional high-speed download and update mirror). If you paid for this software, a repackaged bundle, or a derivative build without being informed of this, please request a refund from the seller immediately.
+4. **Use at Your Own Risk**: Use automation tools responsibly and abide by *Petit Planet*'s Terms of Service and applicable laws. You are solely responsible for evaluating and assuming all risks arising from using this project (including but not limited to account anomalies, feature restrictions, reward clawbacks, account bans, unintended item consumption, or device issues). The developers and contributors assume no liability.
+
+> [!CAUTION]
+>
+> Technical boundaries such as "no memory reading and no file modification" do **not** constitute permission from the game operator to use this tool. The game operator may still impose feature restrictions, reward clawbacks, or account bans under its Terms of Service and anti-cheat rules, and automated input carries irreversible risks such as unintended item consumption when UI layouts or settings change.
+>
+> Official game policies: CN Server [Terms of Service](https://planet.mihoyo.com/terms/user) / [Privacy Policy](https://planet.mihoyo.com/terms/privacy) | Global Server [Terms of Service](https://planet.hoyoverse.com/en-us/terms/user) / [Privacy Policy](https://planet.hoyoverse.com/en-us/terms/privacy)
+>
+> Please understand and voluntarily accept all potential risks before use. For full terms, see the [MaaPetit Risk Disclaimer](docs/en-us/manual/risk-disclaimer.md) and [MaaPetit User Agreement](docs/en-us/manual/user-agreement.md).
+
 ## Download & Installation
 
-Go to [Releases](https://github.com/architect9331/MaaPetit/releases) and download the **Windows x64 full package** (`MaaPetit-v*-win-x86_64.zip`). Extract the entire archive into a dedicated folder with normal user permissions, then run `MaaPetit.exe`.
+Go to [GitHub Releases](https://github.com/architect9331/MaaPetit/releases) and choose the package for your platform:
 
-Apple Silicon Macs can use the **macOS 14+ package** (`MaaPetit-v*-macos-aarch64.dmg`). Drag the app into Applications, grant permissions and configure the game host (MacGacha by default) as described in the [macOS guide](docs/en-us/manual/macos.md).
+| Platform | Download | Notes |
+| --- | --- | --- |
+| Windows | [![Setup x64](https://img.shields.io/badge/Setup-x64-1f6feb)](https://github.com/architect9331/MaaPetit/releases)<br>[![Portable x64](https://img.shields.io/badge/Portable-x64-56b4d3)](https://github.com/architect9331/MaaPetit/releases) | Installer recommended (supports silent background updates); portable `.zip` runs `MaaPetit.exe` after full extraction into a normal folder |
+| macOS | [![Apple Silicon DMG](https://img.shields.io/badge/Apple_Silicon-DMG-555555?logo=apple&logoColor=white)](https://github.com/architect9331/MaaPetit/releases) | Apple Silicon only (macOS 14+), drag the DMG app into Applications ([macOS Guide](docs/en-us/manual/macos.md)) |
+| Linux | [![Tar.gz x64](https://img.shields.io/badge/Tar.gz-x64-e95420?logo=linux&logoColor=white)](https://github.com/architect9331/MaaPetit/releases) | Portable archive; extract and run `./MaaPetit.sh` |
 
-For browser-only control, run `maapetitd.exe` in the extracted folder. See [Headless service](docs/en-us/manual/settings.md#headless-service) for pairing, TLS and schedules.
+> `*.patch.zip` and `*-update.json` files in Release assets are strictly for in-app auto-updates—do **not** download or extract them manually.
 
-> **Note:** Do **not** extract an incremental `.patch.zip` archive as a fresh install; always download `MaaPetit-v*-win-x86_64.zip` for first-time setup. MaaPetit is 100% free and open-source (`AGPL-3.0-only`) and is never sold via marketplaces or paid activation keys. To switch the desktop UI to English, open **Settings (top-right gear icon) -> Appearance -> Language -> English** (recognition templates currently target the Simplified Chinese in-game UI).
+For browser-only control, run `maapetitd.exe` in the extracted folder. See [Headless service](docs/en-us/manual/settings.md#headless-service) for pairing, TLS and schedules. To switch the desktop UI to English, open **Settings (top-right gear icon) -> Appearance -> Language -> English** (recognition templates currently target the Simplified Chinese in-game UI).
 
 [Already have a MirrorChyan CDK? Fast download via MirrorChyan ->](https://mirrorchyan.com/zh/projects?rid=MaaPetit&source=maapetit_readme)
 
@@ -51,7 +80,7 @@ See [Quick Start & Install](docs/en-us/manual/quick-start.md) and [Connection, D
 - 🌸 **Flower Hybrid Workbench**: Covers all 14 flower families (93 colors) with multi-generation breeding trees, a dual-constraint layout solver (`4` to `300` plants, paintable terrain obstacles, strict anti-cross-contamination, and next-day bud distribution estimates), and local collection tracking.
 - 🍳 **Cooking Recipe Workbench**: Indexes all 165 dishes (44 Simple, 43 Signature, 32 Banquet, 9 Free Cook, 25 Secret, 8 Miracle Feast, and 4 Mystery) with buff trigger rates, base Dough prices, a wide two-column Pantry Matcher with automatic parent-category inference, and local collection tracking.
 - 📚 **Neighbors, Creatures & Starsea Handbooks**: Browse 10 neighbors, 317 creatures, and 45 Starsea islands offline with an interactive star map, cross-handbook links, and local collection progress tracking.
-- 🖥️ **HDR Capture, Themes & Local MCP**: Windows WGC FP16 + GPU tone-mapped HDR compatibility (`50%` to `150%` live brightness compensation), Light/Dark themes with 8 built-in accent presets, server-timezone `06:00` reset and market timers, local Web UI (`12701`), scheduled runs, [WeChat, QQ Bot and Webhook notifications](docs/en-us/manual/notifications.md), and a zero-cloud local stdio MCP server (`ai/mcp_server.py`) for Claude Code and Codex.
+- 🖥️ **HDR Capture, Themes & Local MCP**: Windows WGC FP16 + GPU tone-mapped HDR compatibility (`50%` to `150%` live brightness compensation), Light/Dark themes with 8 built-in accent presets, server-timezone `06:00` reset and market timers, local Web UI (`12701`), scheduled runs, [WeChat, QQ Bot and Webhook notifications](docs/en-us/manual/notifications.md), and a zero-cloud local stdio MCP server (`python -m maapetit.mcp`) for Claude Code and Codex.
 
 ![MaaPetit main interface: daily tasks, quick workbenches, resident assist, and live logs](docs/images/overview-light-en.png)
 
@@ -118,6 +147,8 @@ You can also open a [GitHub Issue](https://github.com/architect9331/MaaPetit/iss
 If MaaPetit saves you time, please consider giving it a [⭐ Star](https://github.com/architect9331/MaaPetit)!
 
 ## Acknowledgements
+
+**Special thanks to [Bugu Tunes / Tingpu (xingbugudi-music-tool)](https://github.com/Yun-19999/xingbugudi-music-tool).** The Auto Music (tiles/instruments) workbench draws on the lead-melody tracking, key inference, and rhythm transcription ideas in Tingpu v2.1.0, and integrates the [Bugu Tunes public song catalog](https://bugu-tunes.yixiaojiu.top/): players can search public scores in-app by title, instrument, and difficulty and import them with one click. Thank you to the Bugu Tunes and Tingpu authors, and to every community member who has contributed a score!
 
 - [MaaFramework](https://github.com/MaaXYZ/MaaFramework): Automation framework.
 - [MXU](https://github.com/MistEO/MXU): Desktop client foundation.

@@ -152,6 +152,68 @@ class TestRhythmDisplayProfiles(unittest.TestCase):
                         self.assertEqual(observed, pose)
                         self.assertGreater(confidence, 0.90)
 
+    def test_ultrawide_banner_and_host_recognition(self) -> None:
+        """21:9 squeezes centered UI and the stage horizontally about the screen centre."""
+        reference_vision = rv.RhythmVision()
+        for phase, template, roi in (
+            ("LISTEN", reference_vision._listen_tpl, rv.LISTEN_BANNER_ROI),
+            ("PLAY", reference_vision._play_tpl, rv.PLAY_BANNER_ROI),
+        ):
+            bgr, mask = template
+            x, y = roi[:2]
+            h, w = bgr.shape[:2]
+            reference = np.full((720, 1280, 3), 110, dtype=np.uint8)
+            patch = reference[y + 6:y + 6 + h, x + 5:x + 5 + w]
+            np.copyto(patch, bgr, where=(mask > 0))
+            frame, vertical, horizontal = self._normalize_ultrawide(reference)
+            vision = rv.RhythmVision(
+                vertical_scale_fn=lambda: vertical, horizontal_scale_fn=lambda: horizontal,
+            )
+            strict_hit = vision.detect_banner(frame)
+            self.assertIsNotNone(strict_hit)
+            self.assertEqual(strict_hit.phase, phase)
+            self.assertEqual(vision.detect_banner_fast(frame), phase)
+            self.assertIsNone(vision.detect_banner(np.full_like(frame, 110)))
+
+        x, y, w, h = rv.HOST_POSE_ROI
+        for pose in ("IDLE", "A", "D", "W"):
+            for dx, dy in ((0, 0), (6, -7), (-6, 7)):
+                reference = np.full((720, 1280, 3), 110, dtype=np.uint8)
+                reference[y + dy:y + dy + h, x + dx:x + dx + w] = reference_vision._host_tpls[pose][0]
+                frame, vertical, horizontal = self._normalize_ultrawide(reference)
+                detector = rv.RhythmVision(
+                    vertical_scale_fn=lambda: vertical, horizontal_scale_fn=lambda: horizontal,
+                )
+                crop = detector.extract_host_crop(frame)
+                assert crop is not None
+                observed, confidence, _ = detector.classify_host_crop_detail(crop)
+                self.assertEqual(observed, pose, (pose, dx, dy))
+                self.assertGreater(confidence, 0.90)
+
+    def test_scale_callback_stop_propagates(self) -> None:
+        def stop() -> float:
+            raise TaskStopped("stopped")
+
+        for kwargs in (
+            {"vertical_scale_fn": stop},
+            {"horizontal_scale_fn": stop},
+        ):
+            with self.subTest(kwargs=tuple(kwargs)):
+                vision = rv.RhythmVision(**kwargs)
+                with self.assertRaises(TaskStopped):
+                    vision.detect_banner_fast(np.zeros((720, 1280, 3), dtype=np.uint8))
+
+    @staticmethod
+    def _normalize_ultrawide(reference: np.ndarray) -> tuple[np.ndarray, float, float]:
+        capture = cv2.warpAffine(
+            reference,
+            np.float32([[2, 0, 440], [0, 2, 0]]),
+            (3440, 1440),
+            borderMode=cv2.BORDER_REPLICATE,
+        )
+        viewport = require_game_frame(capture, DisplayProfile.ULTRAWIDE)
+        return viewport.normalize(capture), viewport.vertical_scale, viewport.horizontal_scale
+
     @staticmethod
     def _normalize_fullscreen(reference: np.ndarray, *, anchor_y: int) -> tuple[np.ndarray, float]:
         capture = cv2.warpAffine(

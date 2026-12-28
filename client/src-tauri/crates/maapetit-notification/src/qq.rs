@@ -1,5 +1,6 @@
 use super::submission::{
-    before_deadline, delivery_client, request_deadline, send_request, Deadline, Failure, Progress,
+    before_deadline, delivery_client, read_bounded_optional, request_deadline, send_request,
+    BoundedReadError, Deadline, Failure, Progress,
 };
 use super::{report_reqwest_error, DeliveryCode, NotificationOperation, RequestStage, QQ_USER_AGENT};
 use super::qq_protocol::{messages_url, MessageResponse, ReceiptDecision, API_BASE};
@@ -19,9 +20,30 @@ pub(super) struct Qq {
 }
 
 const QQ_TOKEN_URL: &str = "https://bots.qq.com/app/getAppAccessToken";
+const QQ_TOKEN_MAX_BYTES: usize = 16 * 1024;
+const QQ_RECEIPT_MAX_BYTES: usize = 64 * 1024;
 pub(super) const QQ_TEXT_CHUNK_LIMIT: usize = 3800;
-static QQ_MSG_SEQ: AtomicU64 = AtomicU64::new(0);
+const QQ_MSG_SEQ_MODULUS: u64 = 0x7FFF_FFFE;
+static QQ_MSG_SEQ: LazyLock<AtomicU64> = LazyLock::new(|| {
+    AtomicU64::new(seed_qq_msg_seq(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(1),
+        random_u32(),
+    ))
+});
 use std::sync::Arc;
+
+fn random_u32() -> u32 {
+    let mut bytes = [0u8; 4];
+    let _ = getrandom::getrandom(&mut bytes);
+    u32::from_le_bytes(bytes)
+}
+
+fn seed_qq_msg_seq(epoch_ms: u64, entropy: u32) -> u64 {
+    (epoch_ms ^ u64::from(entropy)) % QQ_MSG_SEQ_MODULUS
+}
 
 struct CachedToken {
     key: [u8; 32],
@@ -37,8 +59,10 @@ pub(super) fn has_cached_token() -> bool {
     QQ_TOKEN_CACHE.lock().unwrap().is_some()
 }
 
-fn next_qq_msg_seq() -> u64 {
-    (QQ_MSG_SEQ.fetch_add(1, Ordering::SeqCst) % 0xFFFF_FFFF) + 1
+/// Process-wide monotonic, restart-safe positive 31-bit `msg_seq` generator
+/// shared by QQ notifications and Bot replies.
+pub fn next_qq_msg_seq() -> u64 {
+    (QQ_MSG_SEQ.fetch_add(1, Ordering::Relaxed) % QQ_MSG_SEQ_MODULUS) + 1
 }
 
 #[derive(Debug)]
@@ -88,14 +112,33 @@ pub(super) async fn qq_access_token(
             ),
         })?;
     let status = response.status().as_u16();
-    let value: serde_json::Value = response.json().await.map_err(|error| TokenError {
+    let bytes = read_bounded_optional(response, QQ_TOKEN_MAX_BYTES, None)
+        .await
+        .map_err(|error| match error {
+            BoundedReadError::Oversized => {
+                log::warn!("QQ token response exceeded {QQ_TOKEN_MAX_BYTES} bytes (http={status})");
+                TokenError {
+                    rejected: false,
+                    message: "QQ 令牌响应过大，请稍后重试。".into(),
+                }
+            }
+            BoundedReadError::Timeout(_) => TokenError {
+                rejected: false,
+                message: "请求超时，请检查网络后重试。".into(),
+            },
+            BoundedReadError::Read(error) => TokenError {
+                rejected: false,
+                message: report_reqwest_error(
+                    NotificationOperation::QqToken,
+                    RequestStage::ResponseRead,
+                    &error,
+                    Some(status),
+                ),
+            },
+        })?;
+    let value: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| TokenError {
         rejected: false,
-        message: report_reqwest_error(
-            NotificationOperation::QqToken,
-            RequestStage::ResponseRead,
-            &error,
-            Some(status),
-        ),
+        message: "读取服务响应失败，具体诊断信息已记录到日志。".into(),
     })?;
     if let Some(token) = value
         .get("access_token")
@@ -303,6 +346,12 @@ pub(super) async fn send_qq_bot(
         chunk_text(&format!("{title}\n{content}"), QQ_TEXT_CHUNK_LIMIT - 16)
     };
     let total = chunks.len();
+    if total > super::MAX_SEGMENTS_PER_MESSAGE {
+        return Err((
+            DeliveryCode::InvalidConfig,
+            "通知内容过长，分段数超过上限".into(),
+        ));
+    }
     let url = messages_url(service.api_url, openid);
     for (offset, chunk) in chunks.into_iter().enumerate() {
         let index = offset + 1;
@@ -351,45 +400,99 @@ pub(super) async fn send_qq_bot(
         ) {
             qq_bot_invalidate_token(&token);
         }
-        let body = before_deadline(request_end, response.bytes())
-            .await?
-            .map_err(|error| {
+        let body = match read_bounded_optional(response, QQ_RECEIPT_MAX_BYTES, Some(request_end)).await {
+            Ok(body) => body,
+            Err(BoundedReadError::Timeout(_)) => {
+                return Err((DeliveryCode::Deadline, "通知投递超时".into()));
+            }
+            Err(BoundedReadError::Oversized) => {
+                log::warn!(
+                    "QQ message receipt exceeded {QQ_RECEIPT_MAX_BYTES} bytes (http={})",
+                    status.as_u16()
+                );
+                return Err((
+                    DeliveryCode::QqResponseUnconfirmed,
+                    "未能确认 QQ 已受理".into(),
+                ));
+            }
+            Err(BoundedReadError::Read(error)) => {
                 report_reqwest_error(
                     NotificationOperation::QqSend,
                     RequestStage::ResponseRead,
                     &error,
                     Some(status.as_u16()),
                 );
-                (DeliveryCode::ResponseReadFailed, "无法读取 QQ 响应".into())
-            })?;
+                return Err((DeliveryCode::ResponseReadFailed, "无法读取 QQ 响应".into()));
+            }
+        };
         let evidence = MessageResponse::parse(status, &body);
         if evidence.token_hint {
             qq_bot_invalidate_token(&token);
         }
-        // Automatic delivery never replays a segment. Keep its existing
-        // allowlist of actionable, non-sensitive diagnostic messages.
+        // Automatic delivery never replays a segment. Classify confirmed rejections
+        // distinctly from ambiguous/transient replies and log sanitized codes only.
+        let http = status.as_u16();
         match evidence.decision {
             ReceiptDecision::Accepted => {}
             ReceiptDecision::Rejected(Some(40054004)) => {
+                log::warn!("notification_qq_send decision=rejected http={http} qq_code=Some(40054004)");
                 return Err((
                     DeliveryCode::QqRejected,
                     "QQ 拒收通知，请先在 QQ 中添加机器人为好友。".into(),
                 ));
             }
-            ReceiptDecision::Auth(Some(_)) => {
+            ReceiptDecision::Rejected(Some(code)) => {
+                log::warn!("notification_qq_send decision=rejected http={http} qq_code=Some({code})");
+                return Err((
+                    DeliveryCode::QqRejected,
+                    format!("QQ 拒收通知（错误码 {code}），请检查机器人权限与消息内容。"),
+                ));
+            }
+            ReceiptDecision::Rejected(None) => {
+                log::warn!("notification_qq_send decision=rejected http={http} qq_code=None");
+                return Err((
+                    DeliveryCode::QqRejected,
+                    format!("QQ 拒收通知（HTTP {http}），请检查机器人权限或绑定状态。"),
+                ));
+            }
+            ReceiptDecision::Auth(code) => {
+                log::warn!("notification_qq_send decision=auth http={http} qq_code={code:?}");
                 return Err((
                     DeliveryCode::QqRejected,
                     "QQ 拒收通知，机器人令牌无效。若再次失败，请检查扫码绑定。".into(),
                 ));
             }
-            _ => {
+            ReceiptDecision::Unknown(reason) => {
+                log::warn!("notification_qq_send decision=unknown http={http} qq_code=None reason={reason}");
                 return Err((
                     DeliveryCode::QqResponseUnconfirmed,
                     "未能确认 QQ 已受理".into(),
-                ))
+                ));
             }
         }
         progress.lock().unwrap().accept();
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod seq_tests {
+    use super::*;
+
+    #[test]
+    fn qq_msg_seq_is_monotonic_positive_and_seeded_differently_across_restarts() {
+        let first = next_qq_msg_seq();
+        let second = next_qq_msg_seq();
+        assert!((1..=QQ_MSG_SEQ_MODULUS).contains(&first));
+        assert!((1..=QQ_MSG_SEQ_MODULUS).contains(&second));
+        assert_ne!(first, second);
+        let expected_second = (first % QQ_MSG_SEQ_MODULUS) + 1;
+        assert_eq!(second, expected_second);
+
+        let seed_a = seed_qq_msg_seq(1_700_000_000_000, 0x1234_5678);
+        let seed_b = seed_qq_msg_seq(1_700_000_005_000, 0x9abc_def0);
+        assert_ne!(seed_a, seed_b);
+        assert!(seed_a < QQ_MSG_SEQ_MODULUS);
+        assert!(seed_b < QQ_MSG_SEQ_MODULUS);
+    }
 }

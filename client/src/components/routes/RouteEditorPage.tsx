@@ -550,7 +550,7 @@ export function RouteEditorPage({ onClose }: { onClose: () => void }) {
       <button onClick={() => void navigate({ kind: 'close' })} data-mp-tooltip={t('chrome.shell.backToTasks')} aria-label={t('chrome.shell.backToTasks')} className="rounded-lg p-2 hover:bg-bg-hover"><ArrowLeft className="h-4 w-4" /></button>
       <Route className="h-5 w-5 text-accent-secondary" />
       {route ? <input aria-label={t('routeEditor.nameAria')} value={route.title ?? ''} disabled={readOnly} onChange={(event) => commit({ ...route, title: event.target.value })}
-        className="min-w-0 max-w-sm flex-1 rounded-lg border border-transparent bg-transparent px-2 py-1 text-base font-semibold outline-none hover:border-border focus:border-accent disabled:hover:border-transparent" />
+        className="min-w-0 max-w-sm flex-1 rounded-lg border border-transparent bg-transparent px-2 py-1 text-base font-semibold hover:border-border focus:border-accent focus-visible:outline-2 focus-visible:outline-accent disabled:hover:border-transparent" />
         : <h1 className="text-lg font-semibold">{t('routeEditor.title')}</h1>}
       {route && !readOnly && <span className="flex items-center gap-1 text-xs text-text-muted">{saved ? <><Check className="h-3 w-3" />{t('routeEditor.saved')}</> : <><Loader2 className="h-3 w-3 animate-spin" />{t('routeEditor.saving')}</>}</span>}
       <span className="ml-auto flex items-center gap-1.5">

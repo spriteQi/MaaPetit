@@ -223,6 +223,50 @@ impl Lang {
         )
     }
 
+    pub fn status_today_fishing_count(self, count: u64) -> String {
+        match self {
+            Self::ZhCn => format!("今日钓鱼：{count} 条"),
+            Self::ZhTw => format!("今日釣魚：{count} 條"),
+            Self::En => format!("Today's fishing: {count}"),
+            Self::Ja => format!("本日の釣果：{count} 匹"),
+            Self::Ko => format!("오늘의 낚시: {count}마리"),
+            Self::Vi => format!("Câu cá hôm nay: {count}"),
+        }
+    }
+
+    pub fn status_today_fishing_none(self) -> &'static str {
+        self.pick(
+            "今日钓鱼：暂无记录",
+            "今日釣魚：暫無記錄",
+            "Today's fishing: no records yet",
+            "本日の釣果：記録なし",
+            "오늘의 낚시: 기록 없음",
+            "Câu cá hôm nay: chưa có bản ghi",
+        )
+    }
+
+    pub fn status_today_fishing_multiple(self) -> &'static str {
+        self.pick(
+            "今日钓鱼：存在多个账号，无法确定当前游戏账号",
+            "今日釣魚：存在多個帳號，無法確定目前遊戲帳號",
+            "Today's fishing: multiple accounts found; active game account unknown",
+            "本日の釣果：複数アカウントがあります。現在のゲームアカウントを特定できません",
+            "오늘의 낚시: 계정이 여러 개입니다. 현재 게임 계정을 확인할 수 없습니다",
+            "Câu cá hôm nay: có nhiều tài khoản, hãy kiểm tra tài khoản hiện tại trong Thống kê",
+        )
+    }
+
+    pub fn status_today_fishing_unavailable(self) -> &'static str {
+        self.pick(
+            "今日钓鱼：读取失败",
+            "今日釣魚：讀取失敗",
+            "Today's fishing: unavailable",
+            "本日の釣果：取得失敗",
+            "오늘의 낚시: 읽기 실패",
+            "Câu cá hôm nay: không đọc được",
+        )
+    }
+
     pub fn running(self) -> &'static str {
         self.pick(
             "运行中",
@@ -639,15 +683,15 @@ impl Lang {
         }
     }
 
-    pub fn button_stop(self) -> &'static str {
-        self.pick(
-            "■ 停止当前",
-            "■ 停止目前",
-            "■ Stop current",
-            "■ 現在の停止",
-            "■ 현재 중지",
-            "■ Dừng hiện tại",
-        )
+    pub fn button_stop_index(self, index: usize) -> String {
+        match self {
+            Self::ZhCn => format!("停止 {index}"),
+            Self::ZhTw => format!("停止 {index}"),
+            Self::En => format!("Stop {index}"),
+            Self::Ja => format!("停止 {index}"),
+            Self::Ko => format!("중지 {index}"),
+            Self::Vi => format!("Dừng {index}"),
+        }
     }
 
     pub fn button_status(self) -> &'static str {
@@ -742,6 +786,9 @@ mod tests {
                 lang.desc_summary(),
                 lang.flows_header(),
                 lang.status_header(),
+                lang.status_today_fishing_none(),
+                lang.status_today_fishing_multiple(),
+                lang.status_today_fishing_unavailable(),
                 lang.menu_control_disabled_note(),
             ] {
                 assert!(!text.contains('['), "unexpected bracket: {text}");

@@ -61,7 +61,8 @@ export function RecipePeekCard({ recipeId, onClose, onOpenWorkbench }: Props) {
       {/* z-[160]：必须压在 HandbookModal(130) 与其上的 DialogFrame(150) 之上，
           否则整页模式下的友邻详情会把浮层盖住，用户得先关掉详情才看得见卡片。 */}
       <div
-        className="fixed inset-0 z-[160] grid place-items-center bg-black/50 p-4"
+        className="fixed inset-x-0 bottom-0 top-[var(--mp-titlebar-height,0px)] z-[160] grid place-items-center p-4"
+        style={{ backgroundColor: 'var(--color-backdrop, rgba(15, 23, 42, 0.36))' }}
         onMouseDown={(event) => {
           if (event.target === event.currentTarget) onClose();
         }}
@@ -72,7 +73,7 @@ export function RecipePeekCard({ recipeId, onClose, onOpenWorkbench }: Props) {
           aria-modal="true"
           aria-label={name}
           tabIndex={-1}
-          className="w-full max-w-md space-y-3 rounded-2xl border border-border bg-bg-secondary p-4 text-text-primary shadow-2xl"
+          className="mxu-overlay-surface w-full max-w-md space-y-3 rounded-xl border border-border bg-bg-elevated p-4 text-text-primary shadow-[var(--mp-shadow-dialog)] outline-none"
         >
           <div className="flex items-start justify-between gap-3">
             <div className="flex min-w-0 items-center gap-2">

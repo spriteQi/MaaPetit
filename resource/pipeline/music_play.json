@@ -1,0 +1,6 @@
+{
+  "MaaPetit_MusicPlay": {
+    "action": "Custom",
+    "custom_action": "maapetit.music_play"
+  }
+}

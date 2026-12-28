@@ -15,7 +15,9 @@ export function WorkbenchModalShell({
   return (
     <ModalPortal>
       <div
-        className="fixed inset-0 z-[130] flex items-center justify-center bg-black/60 backdrop-blur-[3px] p-4 sm:p-6"
+        data-mp-blocking-modal="true"
+        className="fixed inset-x-0 bottom-0 top-[var(--mp-titlebar-height,0px)] z-[130] flex items-center justify-center p-4 sm:p-6"
+        style={{ backgroundColor: 'var(--color-backdrop, rgba(15, 23, 42, 0.36))' }}
         onMouseDown={(event) => {
           if (event.target === event.currentTarget) onClose();
         }}
@@ -27,7 +29,7 @@ export function WorkbenchModalShell({
           aria-modal="true"
           aria-label={title}
           tabIndex={-1}
-          className="flex max-h-[90vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-border bg-bg-secondary shadow-2xl"
+          className="mxu-overlay-surface flex max-h-[90vh] w-full max-w-6xl flex-col overflow-hidden rounded-xl border border-border bg-bg-elevated text-text-primary shadow-[var(--mp-shadow-dialog)] outline-none"
         >
           {children}
         </div>

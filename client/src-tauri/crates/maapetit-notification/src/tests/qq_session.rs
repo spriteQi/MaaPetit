@@ -24,7 +24,8 @@ fn qq_mock_covers_receipt_and_stops_on_ambiguous_response() {
             DeliveryStatus::Unknown,
         ),
         ("auth", 401, br#"{"code":11200}"#, DeliveryStatus::Failed),
-        ("forbidden", 403, b"", DeliveryStatus::Unknown),
+        ("auth_empty", 401, b"", DeliveryStatus::Failed),
+        ("forbidden", 403, b"", DeliveryStatus::Failed),
         (
             "auth_with_invalid_id",
             200,
@@ -67,7 +68,8 @@ fn qq_mock_covers_receipt_and_stops_on_ambiguous_response() {
             b"{\"id\":\"\xff\",\"timestamp\":\"1710000000\"}",
             DeliveryStatus::Unknown,
         ),
-        ("url", 400, br#"{"code":40054010}"#, DeliveryStatus::Unknown),
+        ("url", 400, br#"{"code":40054010}"#, DeliveryStatus::Failed),
+        ("url_after_receipt", 400, br#"{"code":40054010}"#, DeliveryStatus::Partial),
         (
             "duplicate_id",
             401,
@@ -147,7 +149,7 @@ fn qq_mock_covers_receipt_and_stops_on_ambiguous_response() {
                     assert!(text.ends_with(if index == 0 { "first" } else { "second" }));
                     assert!(payload.get("content").is_none());
                 }
-                let (status, body) = if case == "friend_after_receipt" && index == 0 {
+                let (status, body) = if matches!(case, "friend_after_receipt" | "url_after_receipt") && index == 0 {
                     (
                         200,
                         br#"{"id":"mock-id","timestamp":"1710000000"}"#.as_slice(),
@@ -203,7 +205,22 @@ fn qq_mock_covers_receipt_and_stops_on_ambiguous_response() {
         assert_eq!(result.status, expected, "{case}");
         if matches!(case, "friend" | "friend_after_receipt") {
             assert_eq!(result.current_segment.state, SegmentState::Rejected);
-            assert!(result.legacy.error.unwrap().contains("添加机器人为好友"));
+            assert!(result.legacy.error.as_deref().unwrap().contains("添加机器人为好友"));
+            assert!(matches!(
+                result.safe_error_code,
+                Some(DeliveryCode::QqRejected)
+            ));
+        }
+        if matches!(case, "url" | "url_after_receipt") {
+            assert_eq!(result.current_segment.state, SegmentState::Rejected);
+            assert!(result.legacy.error.as_deref().unwrap().contains("40054010"));
+            assert!(matches!(
+                result.safe_error_code,
+                Some(DeliveryCode::QqRejected)
+            ));
+        }
+        if matches!(case, "forbidden" | "auth_empty") {
+            assert_eq!(result.current_segment.state, SegmentState::Rejected);
             assert!(matches!(
                 result.safe_error_code,
                 Some(DeliveryCode::QqRejected)
@@ -212,6 +229,7 @@ fn qq_mock_covers_receipt_and_stops_on_ambiguous_response() {
         if matches!(
             case,
             "auth"
+                | "auth_empty"
                 | "auth_with_invalid_id"
                 | "conflicting_code"
                 | "forbidden"

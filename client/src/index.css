@@ -202,8 +202,8 @@ body.maapetit-overlay-window #root {
 
 /* Shared typography and shape scales for utilities and component CSS. */
 @theme static {
-  --text-micro: 0.625rem;
-  --text-micro--line-height: 0.875rem;
+  --text-micro: 0.75rem;
+  --text-micro--line-height: 1rem;
   --text-caption: 0.75rem;
   --text-caption--line-height: 1rem;
   --text-body: 0.8125rem;
@@ -241,14 +241,6 @@ body,
 }
 
 body {
-  font-family:
-    'Segoe UI',
-    -apple-system,
-    BlinkMacSystemFont,
-    'Roboto',
-    'Oxygen',
-    'Ubuntu',
-    sans-serif;
   background-color: var(--color-bg-primary);
   color: var(--color-text-primary);
   -webkit-font-smoothing: antialiased;
@@ -320,12 +312,27 @@ body {
   --color-cta-text: var(--color-cta-text);
 
   --color-success: var(--color-success);
+  --color-success-bg: var(--color-success-bg);
+  --color-success-border: var(--color-success-border);
   --color-info: var(--color-info);
   --color-warning: var(--color-warning);
+  --color-warning-bg: var(--color-warning-bg);
+  --color-warning-border: var(--color-warning-border);
   --color-error: var(--color-error);
+  --color-error-bg: var(--color-error-bg);
+  --color-error-border: var(--color-error-border);
   --color-gold: var(--color-gold);
+  --color-gold-bg: var(--color-gold-bg);
+  --color-gold-border: var(--color-gold-border);
+  --color-gold-text: var(--color-gold-text);
   --color-purple: var(--color-purple);
+  --color-purple-bg: var(--color-purple-bg);
+  --color-purple-border: var(--color-purple-border);
+  --color-purple-text: var(--color-purple-text);
   --color-radiant: var(--color-radiant);
+  --color-radiant-bg: var(--color-radiant-bg);
+  --color-radiant-border: var(--color-radiant-border);
+  --color-radiant-text: var(--color-radiant-text);
 }
 
 /* Transition utilities */
@@ -845,7 +852,7 @@ html:not(.dark) .has-background-image:has([data-lift-selection]) {
 
 /* Surfaces with their own fill should not inherit the wallpaper's brightness. */
 .has-background-image :is(
-  .mp-card, .mp-surface, .mp-card-panel, .mp-starsea-aurora, .mp-dialog-panel, .mxu-overlay-surface,
+  .mp-card, .mp-surface, .mp-card-panel, .mp-island-pane, .mp-island-logs, .mp-starsea-aurora, .mp-dialog-panel, .mxu-overlay-surface,
   .mp-segmented:not(.mp-page-header *), .mp-rail:not(.mp-page-header *),
   .bg-bg-elevated, .bg-bg-panel, .bg-bg-primary, .bg-bg-secondary, .bg-bg-tertiary,
   [role="menu"], [role="listbox"], [role="dialog"]

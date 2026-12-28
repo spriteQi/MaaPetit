@@ -64,13 +64,13 @@ const HEADER_HEIGHT = 36;
 const DRAG_THRESHOLD_PX = 4;
 
 const LOG_LEVEL_CLASS: Record<DebugLogLevel, string> = {
-  error: 'text-rose-400',
-  warning: 'text-amber-300',
-  success: 'text-emerald-300',
-  focus: 'text-sky-300',
-  info: 'text-cyan-200',
-  agent: 'text-slate-200',
-  detail: 'text-slate-400',
+  error: 'text-[var(--mp-hud-danger)]',
+  warning: 'text-[var(--mp-hud-warning)]',
+  success: 'text-[var(--mp-hud-success)]',
+  focus: 'text-[var(--mp-hud-accent)]',
+  info: 'text-[var(--mp-hud-accent)]',
+  agent: 'text-[var(--mp-hud-secondary)]',
+  detail: 'text-[var(--mp-hud-muted)]',
 };
 
 const LOG_LEVEL_TAG: Record<DebugLogLevel, string> = {
@@ -367,37 +367,37 @@ export function DebugOverlayApp() {
     <div
       ref={rootRef}
       style={bgStyle}
-      className="select-none rounded-xl border border-slate-400/20 text-slate-100 shadow-2xl backdrop-blur-md overflow-hidden font-sans"
+      className="mp-hud-surface select-none rounded-xl border border-[var(--mp-hud-border)] shadow-2xl backdrop-blur-md overflow-hidden font-sans"
     >
       {/* 顶部抬头栏（支持拖动与点击展开/收起） */}
       <div
         ref={headerRef}
         onMouseDown={handleHeaderMouseDown}
         style={{ height: HEADER_HEIGHT }}
-        className="flex items-center justify-between gap-1.5 px-2.5 border-b border-white/10 cursor-move bg-white/[0.04]"
+        className="flex items-center justify-between gap-1.5 px-2.5 border-b border-[var(--mp-hud-border)] cursor-move bg-[var(--mp-hud-panel)]"
         title={t('debugOverlay.headerTooltip')}
       >
         <div className="flex items-center gap-1.5 min-w-0">
-          <Bug className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+          <Bug className="w-3.5 h-3.5 text-[var(--mp-hud-accent)] shrink-0" />
           <span
             className={`w-2 h-2 rounded-full shrink-0 ${
               isLive
-                ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.85)]'
+                ? 'bg-[var(--mp-hud-success)]'
                 : isFrozen
-                  ? 'bg-amber-400'
-                  : 'bg-slate-500'
+                  ? 'bg-[var(--mp-hud-warning)]'
+                  : 'bg-[var(--mp-hud-muted)]'
             }`}
           />
-          <span className="text-[11px] font-semibold tracking-wide text-slate-100 shrink-0">
+          <span className="text-xs font-semibold tracking-wide text-[var(--mp-hud-text)] shrink-0">
             {t('debugOverlay.title')}
           </span>
           {!options.collapsed && (
-            <span className="text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-200 border border-cyan-400/20 truncate">
+            <span className="text-caption px-1.5 py-0.5 rounded bg-[var(--mp-hud-accent-bg)] text-[var(--mp-hud-accent)] border border-[var(--mp-hud-accent-border)] truncate">
               {modeText}
             </span>
           )}
           {options.collapsed && (
-            <span className="text-[10px] text-slate-300 truncate font-mono">
+            <span className="text-caption text-[var(--mp-hud-secondary)] truncate font-mono">
               {phaseText} · {compactHighlight}
             </span>
           )}
@@ -416,8 +416,8 @@ export function DebugOverlayApp() {
                 }
                 className={`p-1 rounded transition-colors ${
                   options.showDetailLogs
-                    ? 'text-cyan-300 bg-cyan-500/15 hover:bg-cyan-500/25'
-                    : 'text-slate-400 hover:text-slate-200 hover:bg-white/10'
+                    ? 'text-[var(--mp-hud-accent)] bg-[var(--mp-hud-accent-bg)]'
+                    : 'text-[var(--mp-hud-muted)] hover:text-[var(--mp-hud-text)] hover:bg-[var(--mp-hud-control-hover)]'
                 }`}
               >
                 <FileText className="w-3 h-3" />
@@ -435,8 +435,8 @@ export function DebugOverlayApp() {
                 }
                 className={`p-1 rounded transition-colors ${
                   scrollPaused
-                    ? 'text-amber-300 bg-amber-500/15 hover:bg-amber-500/25'
-                    : 'text-slate-400 hover:text-slate-200 hover:bg-white/10'
+                    ? 'text-[var(--mp-hud-warning)] bg-[var(--mp-hud-warning-bg)]'
+                    : 'text-[var(--mp-hud-muted)] hover:text-[var(--mp-hud-text)] hover:bg-[var(--mp-hud-control-hover)]'
                 }`}
               >
                 {scrollPaused ? <Play className="w-3 h-3" /> : <Pause className="w-3 h-3" />}
@@ -445,10 +445,10 @@ export function DebugOverlayApp() {
                 type="button"
                 onClick={handleCopySnapshot}
                 title={t('debugOverlay.copySnapshot')}
-                className="p-1 rounded text-slate-400 hover:text-slate-100 hover:bg-white/10 transition-colors"
+                className="p-1 rounded text-[var(--mp-hud-muted)] hover:text-[var(--mp-hud-text)] hover:bg-[var(--mp-hud-control-hover)] transition-colors"
               >
                 {copied ? (
-                  <Check className="w-3 h-3 text-emerald-300" />
+                  <Check className="w-3 h-3 text-[var(--mp-hud-success)]" />
                 ) : (
                   <Copy className="w-3 h-3" />
                 )}
@@ -457,7 +457,7 @@ export function DebugOverlayApp() {
                 type="button"
                 onClick={handleClearLogs}
                 title={t('debugOverlay.clearLogs')}
-                className="p-1 rounded text-slate-400 hover:text-slate-100 hover:bg-white/10 transition-colors"
+                className="p-1 rounded text-[var(--mp-hud-muted)] hover:text-[var(--mp-hud-text)] hover:bg-[var(--mp-hud-control-hover)] transition-colors"
               >
                 <Eraser className="w-3 h-3" />
               </button>
@@ -473,8 +473,8 @@ export function DebugOverlayApp() {
             }
             className={`p-1 rounded transition-colors ${
               options.clickThroughLocked
-                ? 'text-amber-300 bg-amber-500/15 hover:bg-amber-500/25'
-                : 'text-slate-400 hover:text-slate-100 hover:bg-white/10'
+                ? 'text-[var(--mp-hud-warning)] bg-[var(--mp-hud-warning-bg)]'
+                : 'text-[var(--mp-hud-muted)] hover:text-[var(--mp-hud-text)] hover:bg-[var(--mp-hud-control-hover)]'
             }`}
           >
             {options.clickThroughLocked ? (
@@ -490,7 +490,7 @@ export function DebugOverlayApp() {
               toggleCollapsed();
             }}
             title={options.collapsed ? t('debugOverlay.expand') : t('debugOverlay.collapse')}
-            className="p-1 rounded text-slate-300 hover:text-white hover:bg-white/10 transition-colors"
+            className="p-1 rounded text-[var(--mp-hud-secondary)] hover:text-[var(--mp-hud-text)] hover:bg-[var(--mp-hud-control-hover)] transition-colors"
           >
             {options.collapsed ? (
               <ChevronDown className="w-3.5 h-3.5" />
@@ -503,18 +503,18 @@ export function DebugOverlayApp() {
 
       {/* 展开详情视图 */}
       {!options.collapsed && (
-        <div className="p-2.5 space-y-2 text-[11px]">
+        <div className="p-2.5 space-y-2 text-xs">
           {/* 1. 当前运行阶段 + 超时进度条 */}
-          <div className="rounded-lg bg-white/[0.04] border border-white/10 px-2.5 py-2 space-y-1.5">
+          <div className="rounded-lg bg-[var(--mp-hud-panel)] border border-[var(--mp-hud-border)] px-2.5 py-2 space-y-1.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 min-w-0">
                 <span
-                  className={`px-1.5 py-0.5 rounded text-[10px] font-semibold shrink-0 ${
+                  className={`px-1.5 py-0.5 rounded text-caption font-semibold shrink-0 border ${
                     isLive
-                      ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30'
+                      ? 'bg-[var(--mp-hud-success-bg)] text-[var(--mp-hud-success)] border-[var(--mp-hud-success-border)]'
                       : isFrozen
-                        ? 'bg-amber-500/20 text-amber-300 border border-amber-400/30'
-                        : 'bg-slate-600/30 text-slate-300 border border-slate-500/30'
+                        ? 'bg-[var(--mp-hud-warning-bg)] text-[var(--mp-hud-warning)] border-[var(--mp-hud-warning-border)]'
+                        : 'bg-[var(--mp-hud-control)] text-[var(--mp-hud-secondary)] border-[var(--mp-hud-border)]'
                   }`}
                 >
                   {isLive
@@ -523,9 +523,9 @@ export function DebugOverlayApp() {
                       ? `FROZEN${telemetry?.outcome ? ` · ${formatOutcomeLabel(telemetry.outcome)}` : ''}`
                       : 'IDLE'}
                 </span>
-                <span className="font-semibold text-slate-100 truncate">{phaseText}</span>
+                <span className="font-semibold text-[var(--mp-hud-text)] truncate">{phaseText}</span>
               </div>
-              <div className="flex items-center gap-2 text-[10px] font-mono text-slate-400 shrink-0">
+              <div className="flex items-center gap-2 text-caption font-mono tabular-nums text-[var(--mp-hud-muted)] shrink-0">
                 {fishing && (
                   <span>
                     {t('chrome.debugHud.castLine', { cast: fishing.cast_no ?? 0, catches: fishing.catches ?? 0 })}
@@ -535,35 +535,35 @@ export function DebugOverlayApp() {
               </div>
             </div>
 
-            <div className="text-[11px] text-slate-300 font-mono truncate">
+            <div className="text-xs text-[var(--mp-hud-secondary)] font-mono truncate">
               {telemetry?.detail || t('debugOverlay.waitingTelemetry')}
             </div>
 
             {timerProgress && (
               <div className="space-y-1 pt-0.5">
-                <div className="flex items-center justify-between text-[10px] font-mono">
-                  <span className="text-slate-400">{timerProgress.label}</span>
+                <div className="flex items-center justify-between text-caption font-mono tabular-nums">
+                  <span className="text-[var(--mp-hud-muted)]">{timerProgress.label}</span>
                   <span
                     className={
                       timerProgress.tone === 'danger'
-                        ? 'text-rose-300 font-semibold'
+                        ? 'text-[var(--mp-hud-danger)] font-semibold'
                         : timerProgress.tone === 'warn'
-                          ? 'text-amber-300'
-                          : 'text-cyan-200'
+                          ? 'text-[var(--mp-hud-warning)]'
+                          : 'text-[var(--mp-hud-accent)]'
                     }
                   >
                     {timerProgress.elapsedText} / {timerProgress.timeoutText} ({timerProgress.pct.toFixed(0)}%)
                   </span>
                 </div>
-                <div className="h-1.5 w-full rounded-full bg-slate-800/90 overflow-hidden">
+                <div className="h-1.5 w-full rounded-full bg-[var(--mp-hud-control)] overflow-hidden">
                   <div
                     style={{ width: `${timerProgress.pct}%` }}
                     className={`h-full rounded-full transition-all duration-100 ${
                       timerProgress.tone === 'danger'
-                        ? 'bg-rose-500'
+                        ? 'bg-[var(--mp-hud-danger)]'
                         : timerProgress.tone === 'warn'
-                          ? 'bg-amber-400'
-                          : 'bg-cyan-400'
+                          ? 'bg-[var(--mp-hud-warning)]'
+                          : 'bg-[var(--mp-hud-accent)]'
                     }`}
                   />
                 </div>
@@ -577,41 +577,41 @@ export function DebugOverlayApp() {
             <div
               className={`rounded-lg border px-2 py-1.5 space-y-1 ${
                 reelBadge.tone === 'danger'
-                  ? 'bg-rose-500/15 border-rose-400/45'
+                  ? 'bg-[var(--mp-hud-danger-bg)] border-[var(--mp-hud-danger-border)]'
                   : telemetry?.phase === 'reeling'
-                    ? 'bg-cyan-500/10 border-cyan-400/35'
-                    : 'bg-white/[0.03] border-white/10'
+                    ? 'bg-[var(--mp-hud-accent-bg)] border-[var(--mp-hud-accent-border)]'
+                    : 'bg-[var(--mp-hud-panel)] border-[var(--mp-hud-border)]'
               }`}
             >
-              <div className="flex items-center justify-between text-[10px] text-slate-400">
+              <div className="flex items-center justify-between text-caption text-[var(--mp-hud-muted)]">
                 <span>{t('debugOverlay.cardReel')}</span>
                 <span
                   className={`font-mono px-1 rounded ${
                     reel?.lmb_down
-                      ? 'bg-emerald-500/20 text-emerald-300'
-                      : 'bg-slate-700/70 text-slate-300'
+                      ? 'bg-[var(--mp-hud-success-bg)] text-[var(--mp-hud-success)]'
+                      : 'bg-[var(--mp-hud-control)] text-[var(--mp-hud-secondary)]'
                   }`}
                 >
                   {reel ? (reel.lmb_down ? 'LMB HOLD' : 'LMB REL') : '--'}
                 </span>
               </div>
               <div
-                className={`text-[11px] font-semibold truncate ${
+                className={`text-xs font-semibold truncate ${
                   reelBadge.tone === 'danger'
-                    ? 'text-rose-300'
+                    ? 'text-[var(--mp-hud-danger)]'
                     : reelBadge.tone === 'warn'
-                      ? 'text-amber-300'
+                      ? 'text-[var(--mp-hud-warning)]'
                       : reelBadge.tone === 'safe'
-                        ? 'text-emerald-300'
-                        : 'text-slate-400'
+                        ? 'text-[var(--mp-hud-success)]'
+                        : 'text-[var(--mp-hud-muted)]'
                 }`}
               >
                 {reelBadge.label}
               </div>
-              <div className="flex flex-wrap gap-x-2 gap-y-0.5 text-[10px] font-mono text-slate-300">
+              <div className="flex flex-wrap gap-x-2 gap-y-0.5 text-caption font-mono text-[var(--mp-hud-secondary)]">
                 <span>{t('chrome.debugHud.redPauses', { count: reel?.red_pauses ?? 0 })}</span>
                 <span>{reel?.line_locked ? t('chrome.debugHud.lineLocked') : t('chrome.debugHud.lineOpen')}</span>
-                {reel?.hdr_guard && <span className="text-amber-300">HDR</span>}
+                {reel?.hdr_guard && <span className="text-[var(--mp-hud-warning)]">HDR</span>}
                 {typeof reel?.bg_ignored === 'number' && reel.bg_ignored > 0 && (
                   <span>{t('chrome.debugHud.bgIgnored', { count: reel.bg_ignored })}</span>
                 )}
@@ -622,22 +622,22 @@ export function DebugOverlayApp() {
             <div
               className={`rounded-lg border px-2 py-1.5 space-y-1 ${
                 shadow?.state === 'retreating' || shadow?.state === 'lost'
-                  ? 'bg-amber-500/15 border-amber-400/40'
+                  ? 'bg-[var(--mp-hud-warning-bg)] border-[var(--mp-hud-warning-border)]'
                   : shadow?.state === 'locked' || shadow?.state === 'aiming'
-                    ? 'bg-emerald-500/10 border-emerald-400/35'
-                    : 'bg-white/[0.03] border-white/10'
+                    ? 'bg-[var(--mp-hud-success-bg)] border-[var(--mp-hud-success-border)]'
+                    : 'bg-[var(--mp-hud-panel)] border-[var(--mp-hud-border)]'
               }`}
             >
-              <div className="flex items-center justify-between text-[10px] text-slate-400">
+              <div className="flex items-center justify-between text-caption text-[var(--mp-hud-muted)]">
                 <span>{t('debugOverlay.cardFishShadow')}</span>
-                <span className="font-mono text-slate-300">
+                <span className="font-mono text-[var(--mp-hud-secondary)]">
                   {shadow?.reticle_state ? t('chrome.debugHud.reticle', { state: shadow.reticle_state }) : shadow?.is_gold ? t('chrome.debugHud.goldShadow') : '--'}
                 </span>
               </div>
-              <div className="text-[11px] font-semibold text-slate-100 truncate">
+              <div className="text-xs font-semibold text-[var(--mp-hud-text)] truncate">
                 {formatFishShadowState(shadow?.state)}
               </div>
-              <div className="text-[10px] font-mono text-slate-300 truncate">
+              <div className="text-caption font-mono text-[var(--mp-hud-secondary)] truncate">
                 {shadow?.retreat_reason
                   ? t('chrome.debugHud.retreatShort', {
                       reason: shadow.retreat_reason,
@@ -655,20 +655,20 @@ export function DebugOverlayApp() {
             <div
               className={`rounded-lg border px-2 py-1.5 space-y-1 ${
                 patrol?.recovery || (patrol?.stall_streak ?? 0) > 0
-                  ? 'bg-amber-500/15 border-amber-400/40'
-                  : 'bg-white/[0.03] border-white/10'
+                  ? 'bg-[var(--mp-hud-warning-bg)] border-[var(--mp-hud-warning-border)]'
+                  : 'bg-[var(--mp-hud-panel)] border-[var(--mp-hud-border)]'
               }`}
             >
-              <div className="flex items-center justify-between text-[10px] text-slate-400">
+              <div className="flex items-center justify-between text-caption text-[var(--mp-hud-muted)]">
                 <span>{t('debugOverlay.cardPatrol')}</span>
-                <span className="font-mono text-slate-300">
+                <span className="font-mono text-[var(--mp-hud-secondary)]">
                   {patrol?.sprinting ? t('chrome.debugHud.sprint') : patrol ? t('chrome.debugHud.walk') : '--'}
                 </span>
               </div>
-              <div className="text-[11px] font-semibold text-slate-100 truncate">
+              <div className="text-xs font-semibold text-[var(--mp-hud-text)] truncate">
                 {patrol?.recovery || (patrol ? t('chrome.debugHud.patrolOk', { side: patrol.ocean_side === 'left' ? t('chrome.debugHud.oceanLeft') : t('chrome.debugHud.oceanRight') }) : t('chrome.debugHud.notPatrolling'))}
               </div>
-              <div className="flex flex-wrap gap-x-2 text-[10px] font-mono text-slate-300">
+              <div className="flex flex-wrap gap-x-2 text-caption font-mono text-[var(--mp-hud-secondary)]">
                 <span>{patrol ? t('chrome.debugHud.ocean', { pct: Math.round((patrol.ocean_ratio ?? 0) * 100) }) : '--'}</span>
                 <span>{t('chrome.debugHud.stallStep', { count: patrol?.stall_streak ?? 0 })}</span>
                 <span>{t('chrome.debugHud.stallTicks', { count: patrol?.stall_ticks ?? 0 })}</span>
@@ -679,26 +679,26 @@ export function DebugOverlayApp() {
             <div
               className={`rounded-lg border px-2 py-1.5 space-y-1 ${
                 bite?.hit
-                  ? 'bg-emerald-500/15 border-emerald-400/40'
+                  ? 'bg-[var(--mp-hud-success-bg)] border-[var(--mp-hud-success-border)]'
                   : telemetry?.phase === 'waiting_bite'
-                    ? 'bg-sky-500/10 border-sky-400/35'
-                    : 'bg-white/[0.03] border-white/10'
+                    ? 'bg-[var(--mp-hud-accent-bg)] border-[var(--mp-hud-accent-border)]'
+                    : 'bg-[var(--mp-hud-panel)] border-[var(--mp-hud-border)]'
               }`}
             >
-              <div className="flex items-center justify-between text-[10px] text-slate-400">
+              <div className="flex items-center justify-between text-caption text-[var(--mp-hud-muted)]">
                 <span>{t('debugOverlay.cardBite')}</span>
-                <span className="font-mono text-slate-300">
+                <span className="font-mono text-[var(--mp-hud-secondary)]">
                   {bite?.hit ? t('chrome.debugHud.biteHit') : bite?.fish_present === false ? t('chrome.debugHud.biteAway') : bite ? t('chrome.debugHud.biteWatch') : '--'}
                 </span>
               </div>
-              <div className="text-[11px] font-semibold text-slate-100 truncate">
+              <div className="text-xs font-semibold text-[var(--mp-hud-text)] truncate">
                 {bite?.hit
                   ? t('chrome.debugHud.biteHooked', { score: (bite.cc_score ?? 0).toFixed(2) })
                   : bite
                     ? `${(bite.elapsed_s ?? 0).toFixed(1)}s / ${bite.timeout_s ?? '--'}s`
                     : t('chrome.debugHud.biteWait')}
               </div>
-              <div className="flex flex-wrap gap-x-2 text-[10px] font-mono text-slate-300">
+              <div className="flex flex-wrap gap-x-2 text-caption font-mono text-[var(--mp-hud-secondary)]">
                 <span>{t('chrome.debugHud.missStreak', { count: bite?.miss_streak ?? 0 })}</span>
                 <span>{t('chrome.debugHud.tabStreak', { count: bite?.tab_streak ?? 0 })}</span>
                 {bite?.sq_score !== undefined && <span>sq:{bite.sq_score.toFixed(2)}</span>}
@@ -707,8 +707,8 @@ export function DebugOverlayApp() {
           </div>
 
           {/* 3. 实时运行日志流（融合主日志 + detail=True 明细） */}
-          <div className="rounded-lg bg-black/35 border border-white/10 overflow-hidden">
-            <div className="flex items-center justify-between px-2 py-1 border-b border-white/10 text-[10px] text-slate-400">
+          <div className="rounded-lg bg-[var(--mp-hud-bar)] border border-[var(--mp-hud-border)] overflow-hidden">
+            <div className="flex items-center justify-between px-2 py-1 border-b border-[var(--mp-hud-border)] text-caption text-[var(--mp-hud-muted)]">
               <span>
                 {t('debugOverlay.logStreamTitle')} ({visibleLogs.length})
               </span>
@@ -719,16 +719,16 @@ export function DebugOverlayApp() {
             </div>
             <div
               ref={logBoxRef}
-              className="h-[196px] overflow-y-auto px-2 py-1.5 space-y-0.5 font-mono text-[10.5px] leading-[15px]"
+              className="h-[196px] overflow-y-auto px-2 py-1.5 space-y-0.5 font-mono text-caption leading-[16px]"
             >
               {visibleLogs.length === 0 ? (
-                <div className="text-slate-500 py-8 text-center">
+                <div className="text-[var(--mp-hud-muted)] py-8 text-center">
                   {t('debugOverlay.noLogsYet')}
                 </div>
               ) : (
                 visibleLogs.map((item) => (
                   <div key={item.id} className="flex items-start gap-1.5 break-all">
-                    <span className="text-slate-500 shrink-0 tabular-nums">{item.timeLabel}</span>
+                    <span className="text-[var(--mp-hud-muted)] shrink-0 tabular-nums">{item.timeLabel}</span>
                     <span
                       className={`shrink-0 font-semibold ${LOG_LEVEL_CLASS[item.level]}`}
                     >
@@ -744,10 +744,10 @@ export function DebugOverlayApp() {
           </div>
 
           {/* 底部极简提示 */}
-          <div className="flex items-center justify-between text-[10px] text-slate-400/90 px-0.5">
+          <div className="flex items-center justify-between text-caption text-[var(--mp-hud-muted)] px-0.5">
             <span>{t('debugOverlay.footerHint')}</span>
             {options.clickThroughLocked && (
-              <span className="text-amber-300">{t('debugOverlay.lockedHint')}</span>
+              <span className="text-[var(--mp-hud-warning)]">{t('debugOverlay.lockedHint')}</span>
             )}
           </div>
         </div>

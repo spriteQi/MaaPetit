@@ -1,3 +1,4 @@
+import { evidence } from './deliveryEvidence';
 import { CROP_PRICE_RANGES } from '@/market/listingRules';
 import { afterEach, expect, it, vi } from 'vitest';
 import { captureMarketBatch } from '@/components/app/subscriptionNotifications/marketBatch';
@@ -74,7 +75,7 @@ afterEach(() => {
 });
 
 const recipient = { id: 'one', type: 'customWebhook' };
-const accepted = [{ ...recipient, status: 'accepted', success: true }];
+const accepted = [{ ...evidence(true), ...recipient, status: 'accepted', success: true }];
 
 function market(endpoint: 'shop_items' | 'vegetable_prices') {
   const shopping = endpoint === 'shop_items';
@@ -153,7 +154,7 @@ for (const endpoint of ['shop_items', 'vegetable_prices'] as const) {
     const m = market(endpoint);
     m.afterRefresh();
     host.fetch.mockImplementation(async () => m.response(17));
-    m.submit.mockResolvedValueOnce([{ ...recipient, status: 'failed', success: false }]);
+    m.submit.mockResolvedValueOnce([{ ...evidence(false), ...recipient, status: 'failed', success: false }]);
     m.run();
     await flush();
     expect(m.read()).toEqual(m.initial);
@@ -318,7 +319,7 @@ for (const endpoint of ['shop_items', 'vegetable_prices'] as const) {
     expect(m.submit).toHaveBeenCalledTimes(2);
     expect(m.read().pendingRequestId).toBeUndefined();
     const second = m.read();
-    receipt.resolve([{ ...recipient, status: 'failed', success: false }]);
+    receipt.resolve([{ ...evidence(false), ...recipient, status: 'failed', success: false }]);
     await flush();
     expect(m.read()).toEqual(second);
     expect(m.cancels()).toEqual([{ token: 'token-2' }, { token: 'token-1' }]);
@@ -345,7 +346,7 @@ for (const endpoint of ['shop_items', 'vegetable_prices'] as const) {
   it.each([true, false])('accepted target wins over partial delivery in ' + endpoint + ' (reverse %s)', async reverse => {
     const m = market(endpoint);
     const other = { id: 'two', type: 'qqBot' };
-    const replies = [...accepted, { ...other, success: false, status: 'partial' }];
+    const replies = [...accepted, { ...evidence(false), ...other, success: false, status: 'partial' }];
     host.request.mockResolvedValueOnce({ token: 'mixed', requestId: 'mixed', recipients: [recipient, other] });
     host.fetch.mockResolvedValueOnce(m.response());
     m.submit.mockResolvedValueOnce(reverse ? replies.reverse() : replies);
@@ -427,7 +428,7 @@ for (const endpoint of ['shop_items', 'vegetable_prices'] as const) {
     store.change('gameta_us');
     store.change('cn');
     if (outcome === 'lost') receipt.reject(new Error('lost IPC'));
-    else receipt.resolve([{ ...recipient, status: 'partial', success: false }]);
+    else receipt.resolve([{ ...evidence(false), ...recipient, status: 'partial', success: false }]);
     await flush();
     expect(m.read().pendingRequestId).toBe('request-1');
     expect(m.submit).toHaveBeenCalledTimes(1);

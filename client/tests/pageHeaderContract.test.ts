@@ -4,14 +4,14 @@ import { describe, expect, it } from 'vitest';
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 
 describe('unified page header contract', () => {
-  it('labels the header without a visible heading and keeps navigation on the same header line', () => {
+  it('renders an explicit visible page title and keeps navigation on the same header line', () => {
     const source = read('../src/components/ui/PageFrame.tsx');
     expect(source).toContain('title: string;');
     expect(source).toContain('navigation?: ReactNode;');
     expect(source).toContain('context?: ReactNode;');
     expect(source).toContain('actions?: ReactNode;');
     expect(source).toContain('aria-label={title}');
-    expect(source).not.toContain('<h1');
+    expect(source).toContain('<h1 className="mp-page-title">{title}</h1>');
     expect(source).toContain('<div className="mp-page-header-nav">{navigation}</div>');
     expect(source).not.toContain('mp-page-header-navigation');
     expect(source).not.toContain('mp-page-header-row');

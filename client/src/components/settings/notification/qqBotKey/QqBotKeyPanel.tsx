@@ -1,3 +1,4 @@
+import { isLocalManagementClient } from '@/utils/localManagement';
 import { useEffect, useState, type ClipboardEvent, type ReactNode } from 'react';
 import { Eye, EyeOff, KeyRound, QrCode } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -15,6 +16,7 @@ interface Props {
 
 export function QqBotKeyPanel({ config, disabled, onSelect, children }: Props) {
   const { t } = useTranslation();
+  const local = isLocalManagementClient();
   const [manual, setManual] = useState(false);
   return (
     <div className="space-y-3">
@@ -22,11 +24,12 @@ export function QqBotKeyPanel({ config, disabled, onSelect, children }: Props) {
         <SegmentedButton active={!manual} onClick={() => setManual(false)}>
           <QrCode className="size-3.5" />{t('notification.qqBindButton')}
         </SegmentedButton>
-        <SegmentedButton active={manual} disabled={disabled} onClick={() => { onSelect(); setManual(true); }}>
+        <SegmentedButton active={manual} disabled={disabled || !local} onClick={() => { onSelect(); setManual(true); }}>
           <KeyRound className="size-3.5" />{t('notification.qqKeyTab')}
         </SegmentedButton>
       </div>
-      {manual && !disabled
+      {!local && <p className="text-xs text-text-muted">{t('notification.botRemoteLocalOnlyHint')}</p>}
+      {local && manual && !disabled
         ? <PairingForm config={config} />
         : children}
     </div>
@@ -34,6 +37,7 @@ export function QqBotKeyPanel({ config, disabled, onSelect, children }: Props) {
 }
 
 const messages = {
+  forbidden: 'notification.botRemoteLocalOnlyHint',
   connecting: 'notification.qqKeyConnecting', auth: 'notification.qqKeyAuth',
   conflict: 'notification.qqKeyConflict', busy: 'notification.qqKeyBusy',
   invalid: 'notification.qqKeyInvalid', network: 'notification.qqKeyNetwork',

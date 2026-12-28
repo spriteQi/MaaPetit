@@ -19,6 +19,8 @@ import { explicitChannelId, makeLegacyChannelId, parseLegacyChannelIndex, stored
 const ENC_PREFIX = 'enc:v1:';
 const BASE_KEY = 'MXU-NOTIFICATION';
 
+export const MAX_NOTIFICATION_CHANNELS = 64;
+
 function buildKey(projectName?: string): string {
   return projectName ? `${BASE_KEY}-${projectName}` : BASE_KEY;
 }

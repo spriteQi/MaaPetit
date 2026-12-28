@@ -38,6 +38,21 @@ pub async fn fishing_report_stats(
         .ok()?
 }
 
+fn acquire_shared_lock(lock: &std::fs::File) -> bool {
+    const MAX_ATTEMPTS: usize = 8;
+    const RETRY_DELAY: std::time::Duration = std::time::Duration::from_millis(25);
+    for attempt in 0..MAX_ATTEMPTS {
+        match lock.try_lock_shared() {
+            Ok(()) => return true,
+            Err(std::fs::TryLockError::WouldBlock) if attempt + 1 < MAX_ATTEMPTS => {
+                std::thread::sleep(RETRY_DELAY);
+            }
+            Err(_) => return false,
+        }
+    }
+    false
+}
+
 fn read_stats(
     root: &Path,
     run: &str,
@@ -45,16 +60,21 @@ fn read_stats(
     mode: Option<&str>,
 ) -> Option<FishingReportStats> {
     let lock = std::fs::File::open(Fishing.dir(root).join("store.lock")).ok()?;
-    lock.try_lock_shared().ok()?;
+    if !acquire_shared_lock(&lock) {
+        return None;
+    }
     let mut journals = Vec::new();
     for key in Fishing.keys(root) {
-        let path = Fishing.path(root, &key).ok()?;
-        if let Some(doc) = maapetit_storage::read_json(&path).ok()? {
-            if !Fishing.matches(&key, &doc["account_key"], &doc["scope"]) {
-                continue;
-            }
-            journals.push(doc);
+        let Ok(path) = Fishing.path(root, &key) else {
+            continue;
+        };
+        let Ok(Some(doc)) = maapetit_storage::read_json(&path) else {
+            continue;
+        };
+        if !Fishing.matches(&key, &doc["account_key"], &doc["scope"]) {
+            continue;
         }
+        journals.push(doc);
     }
     drop(lock);
     if mode.is_some() && !fishing_run_active(run) {
@@ -103,7 +123,10 @@ fn report_stats(
         if doc["schema_version"] != 1 {
             continue;
         }
-        for day in doc["days"].as_object()?.values() {
+        let Some(days) = doc.get("days").and_then(Value::as_object) else {
+            continue;
+        };
+        for day in days.values() {
             for entry in day
                 .get("sessions")
                 .and_then(Value::as_array)
@@ -363,5 +386,56 @@ mod tests {
         );
         assert_eq!(stats.metric(FishingMetric::Escaped), None);
         assert_eq!(stats.metric(FishingMetric::Timeouts), Some((0, 1)));
+    }
+
+    #[test]
+    fn malformed_unrelated_journal_and_days_do_not_discard_valid_report() {
+        let root = crate::make_temp_root("malformed_ledger");
+        let dir = Fishing.dir(&root);
+        std::fs::create_dir_all(dir.join("CN")).unwrap();
+        std::fs::write(dir.join("store.lock"), []).unwrap();
+
+        let corrupt_path = Fishing.path(&root, "CN:1").unwrap();
+        std::fs::write(&corrupt_path, "{not-valid-json").unwrap();
+
+        let bad_days_path = Fishing.path(&root, "CN:2").unwrap();
+        std::fs::write(
+            &bad_days_path,
+            json!({"schema_version": 1, "account_key": "CN:2", "days": null}).to_string(),
+        )
+        .unwrap();
+
+        let valid_path = Fishing.path(&root, "CN:3").unwrap();
+        let mut valid_doc = journal(vec![row("run-ok", 9, "s1", "completed", 6)]);
+        valid_doc["account_key"] = json!("CN:3");
+        std::fs::write(&valid_path, valid_doc.to_string()).unwrap();
+
+        let stats = read_stats(&root, "run-ok", &BTreeSet::from([9]), None).unwrap();
+        assert_eq!(stats.counts(), (6, 1));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn shared_lock_retries_briefly_when_writer_releases_lock() {
+        let root = crate::make_temp_root("lock_retry");
+        let dir = Fishing.dir(&root);
+        std::fs::create_dir_all(dir.join("CN")).unwrap();
+        let lock_path = dir.join("store.lock");
+        let writer = std::fs::File::create(&lock_path).unwrap();
+        writer.lock().unwrap();
+
+        let valid_path = Fishing.path(&root, "CN:1").unwrap();
+        let mut valid_doc = journal(vec![row("run-lock", 4, "s1", "completed", 8)]);
+        valid_doc["account_key"] = json!("CN:1");
+        std::fs::write(&valid_path, valid_doc.to_string()).unwrap();
+
+        let releaser = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(45));
+            drop(writer);
+        });
+        let stats = read_stats(&root, "run-lock", &BTreeSet::from([4]), None).unwrap();
+        releaser.join().unwrap();
+        assert_eq!(stats.counts(), (8, 1));
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

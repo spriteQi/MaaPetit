@@ -40,6 +40,7 @@ mod diagnostics;
 mod frontend;
 pub mod living_icons;
 mod logs;
+pub mod music_library;
 mod notifications;
 mod project;
 mod server;
@@ -762,12 +763,14 @@ protected_routes! {
     get "/ws" => socket::ws_upgrade,
     get "/system/locked" => diagnostics::locked,
     get "/system/directml-adapters" => diagnostics::directml_adapters,
+    post "/system/inference-benchmark" => diagnostics::inference_benchmark,
     post "/maa/save-draw" => diagnostics::draw,
     get "/logs" => logs::get_all_logs,
     get "/feedback-nodes" => logs::feedback_nodes,
     post "/logs/:id" => logs::push_log,
     delete "/logs/:id" => logs::clear_instance_logs,
     get "/heartbeat" => session::browser_heartbeat,
+    get "/music/bugu-tunes/songs" => music_library::get_bugu_tunes_songs,
     get "/system/is-elevated" => handle_is_elevated,
     get "/assets/project" => assets::project_asset,
     get "/sessions" => session::list,

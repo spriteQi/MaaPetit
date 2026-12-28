@@ -1334,13 +1334,13 @@ export function FishingReportPanel({
                                 <span className="inline-flex items-center gap-0.5 shrink-0">
                                   {hasRadiantFish && (
                                     <span
-                                      className="h-1.5 w-1.5 rounded-full bg-fuchsia-500"
+                                      className="h-1.5 w-1.5 rounded-full bg-radiant"
                                       data-mp-tooltip={T('calendar.dotRadiant', { n: s!.radiant_catches })}
                                     />
                                   )}
                                   {(hasGoldFish || hasGoldShadow) && (
                                     <span
-                                      className="h-1.5 w-1.5 rounded-full bg-amber-500"
+                                      className="h-1.5 w-1.5 rounded-full bg-gold"
                                       data-mp-tooltip={
                                         hasGoldFish
                                           ? hasGoldShadow
@@ -1352,7 +1352,7 @@ export function FishingReportPanel({
                                   )}
                                   {hasPurpleFish && (
                                     <span
-                                      className="h-1.5 w-1.5 rounded-full bg-purple-500"
+                                      className="h-1.5 w-1.5 rounded-full bg-purple"
                                       data-mp-tooltip={T('calendar.dotPurple', { n: rc.purple })}
                                     />
                                   )}
@@ -1537,9 +1537,9 @@ export function FishingReportPanel({
                         const rarity = getFishRarity(name, knownFishRarity[name]);
                         const dotClass =
                           rarity === 'gold'
-                            ? 'bg-amber-400'
+                            ? 'bg-gold'
                             : rarity === 'purple'
-                              ? 'bg-purple-400'
+                              ? 'bg-purple'
                               : 'bg-text-muted/60';
                         return {
                           value: name,

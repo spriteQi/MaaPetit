@@ -184,6 +184,7 @@ export function useDropdownPosition({
 }) {
   const [position, setPosition] = useState<DropdownPosition | null>(null);
   const [hasWallpaper, setHasWallpaper] = useState(false);
+  const [portalDialog, setPortalDialog] = useState<Element | null>(null);
   const [portalZClass, setPortalZClass] = useState('z-[145]');
 
   const updatePosition = useCallback(() => {
@@ -211,6 +212,8 @@ export function useDropdownPosition({
     }
 
     setPosition(nextPos);
+    // showModal() makes everything outside the dialog inert, including body portals.
+    setPortalDialog(triggerEl.closest('dialog[open]'));
     setHasWallpaper(Boolean(triggerEl.closest('.has-background-image')));
     setPortalZClass(triggerEl.closest('[data-mp-blocking-modal="true"]') ? 'z-[160]' : 'z-[145]');
   }, [triggerRef, minWidth, maxMenuHeight, preferredHeight, align, onClose]);
@@ -281,7 +284,7 @@ export function useDropdownPosition({
     };
   }, [open, updatePosition, triggerRef, menuRef, onClose]);
 
-  return { position, hasWallpaper, portalZClass };
+  return { position, hasWallpaper, portalZClass, portalDialog };
 }
 
 export interface SelectDropdownProps {
@@ -369,7 +372,7 @@ export function SelectDropdown({
     });
   }, [open, options, selectedIndex]);
 
-  const { position, hasWallpaper, portalZClass } = useDropdownPosition({
+  const { position, hasWallpaper, portalZClass, portalDialog } = useDropdownPosition({
     open,
     triggerRef,
     menuRef,
@@ -623,7 +626,7 @@ export function SelectDropdown({
       {menuContent &&
         createPortal(
           hasWallpaper ? <div className="has-background-image">{menuContent}</div> : menuContent,
-          document.body,
+          portalDialog ?? document.body,
         )}
     </div>
   );

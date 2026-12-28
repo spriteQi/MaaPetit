@@ -1,3 +1,4 @@
+import { MAX_NOTIFICATION_CHANNELS } from '@/utils/notificationConfig';
 import { useSettingMatch } from '@/components/settings/settingFilter';
 import { ActionMenu } from '../ui/ActionMenu';
 import { SegmentedButton } from '../ui/Segmented';
@@ -147,18 +148,19 @@ export function NotificationSection() {
   };
 
   const saveNewChannel = (config: ExternalNotificationConfig, deliveryAtOpen: typeof delivery) => {
-    addExternalNotificationConfig(config);
+    if (!addExternalNotificationConfig(config)) return false;
     // A later preference edit or host reload supersedes the add-time default.
     if (config.enabled !== false && !delivery.enable && deliveryAtOpen === delivery) {
       setExternalNotificationDelivery({ enable: true });
     }
+    return true;
   };
 
   const openEditor = (type: ExternalNotificationConfig['type']) => {
     const id = generateId();
     if (type === 'qqBot') {
       // QR binding updates an existing channel by id.
-      saveNewChannel({ id, type, format: 'plain', appId: '', appSecret: '', userOpenid: '' }, delivery);
+      if (!saveNewChannel({ id, type, format: 'plain', appId: '', appSecret: '', userOpenid: '' }, delivery)) return;
     } else {
       const config = newDraft(id, type);
       setDrafts(previous => [...previous, { config, deliveryAtOpen: delivery }]);
@@ -172,9 +174,8 @@ export function NotificationSection() {
       updateExternalNotificationConfig(config.id, config);
       return;
     }
-    if (hasDraftInput(config)) {
+    if (hasDraftInput(config) && saveNewChannel(config, draft.deliveryAtOpen)) {
       discardDraft(config.id);
-      saveNewChannel(config, draft.deliveryAtOpen);
     } else {
       setDrafts(previous => previous.map(item => item.config.id === config.id ? { ...item, config } : item));
     }
@@ -206,7 +207,7 @@ export function NotificationSection() {
       return showDesktop ? [] : [{ id: kind, label, onSelect: local.add }];
     }
     if (kind === 'clawbotLive') return weixin.add ? [weixin.add] : [];
-    return [{ id: kind, label, disabled: hasLocked, onSelect: () => openEditor(kind) }];
+    return [{ id: kind, label, disabled: hasLocked || configs.length >= MAX_NOTIFICATION_CHANNELS, onSelect: () => openEditor(kind) }];
   });
   const samples = [
     { kind: 'interval', example: progressPreview, label: t('notificationReport.intervalPreview') },
@@ -233,7 +234,7 @@ export function NotificationSection() {
   const receivers = delivery.enable && weixin.automatic ? ['ClawBot', ...targets] : targets;
 
   return (
-    <section id="section-notification" className="space-y-3">
+    <section id="section-notification" className="mp-set-section-compact space-y-3">
       {show() && !desktop && <p className="text-xs text-text-secondary">{t('notification.hiddenFields')}</p>}
       <h2 className="text-base font-bold text-text-primary">{t('settings.nav.notification')}</h2>
       <div hidden={!show('notification.enable')} className="mp-card">

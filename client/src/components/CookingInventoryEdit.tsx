@@ -128,7 +128,7 @@ function CountFields({
           ? t('cookingWorkbench.inventoryCountStars', { name, stars: index + 1 })
           : t('cookingWorkbench.inventoryCount', { name })
       }
-      className="h-5 w-[58px] rounded-xs border border-border-strong bg-bg-elevated px-1 text-right text-caption text-text-primary tabular-nums focus:border-accent focus:outline-none"
+      className="h-5 w-[58px] rounded-xs border border-border-strong bg-bg-elevated px-1 text-right text-caption text-text-primary tabular-nums focus:border-accent focus-visible:outline-2 focus-visible:outline-accent"
       data-stock-count={index + 1}
     />
   );

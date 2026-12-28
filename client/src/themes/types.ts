@@ -13,6 +13,7 @@ export interface ModeTheme {
     hover: string;
     active: string;
     switchOff: string;
+    panel?: string;
     chrome?: string;
     elevated?: string;
     log?: string;
@@ -58,15 +59,33 @@ export interface AccentTheme {
   secondary?: string;
 }
 
-/** 语义色（固定，不随主题变化） */
+/** 语义色（按昼夜模式保证 WCAG AA >= 4.5:1 可读对比度） */
 export interface SemanticColors {
   success: string;
+  successBg: string;
+  successBorder: string;
   warning: string;
+  warningBg: string;
+  warningBorder: string;
   error: string;
+  errorBg: string;
+  errorBorder: string;
   dangerCta: string;
+  blueBg: string;
+  blueBorder: string;
+  blueText: string;
   gold: string;
+  goldBg: string;
+  goldBorder: string;
+  goldText: string;
   purple: string;
+  purpleBg: string;
+  purpleBorder: string;
+  purpleText: string;
   radiant: string;
+  radiantBg: string;
+  radiantBorder: string;
+  radiantText: string;
   backdrop: string;
 }
 

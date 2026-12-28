@@ -48,7 +48,8 @@ function PeekCard({ entry: { catalog, item }, onClose, onSearchAggregator }: Pro
     <ModalPortal>
       {/* z-[165]：从礼物标签的清单（160）里点开时要压在清单上面，关掉后回到清单。 */}
       <div
-        className="fixed inset-0 z-[165] grid place-items-center bg-black/50 p-4"
+        className="fixed inset-x-0 bottom-0 top-[var(--mp-titlebar-height,0px)] z-[165] grid place-items-center p-4"
+        style={{ backgroundColor: 'var(--color-backdrop, rgba(15, 23, 42, 0.36))' }}
         onMouseDown={(event) => {
           if (event.target === event.currentTarget) onClose();
         }}
@@ -60,7 +61,7 @@ function PeekCard({ entry: { catalog, item }, onClose, onSearchAggregator }: Pro
           aria-label={name}
           tabIndex={-1}
           data-living-peek={id}
-          className="max-h-[80vh] w-full max-w-md space-y-3 overflow-y-auto rounded-2xl border border-border bg-bg-secondary p-4 text-text-primary shadow-2xl"
+          className="mxu-overlay-surface max-h-[80vh] w-full max-w-md space-y-3 overflow-y-auto rounded-xl border border-border bg-bg-elevated p-4 text-text-primary shadow-[var(--mp-shadow-dialog)] outline-none"
         >
           <div className="flex items-start justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3">

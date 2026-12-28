@@ -1,7 +1,15 @@
 import type { ReactNode } from 'react';
 import clsx from 'clsx';
 
-export type StatusTone = 'neutral' | 'accent' | 'success' | 'warning' | 'danger';
+export type StatusTone =
+  | 'neutral'
+  | 'accent'
+  | 'success'
+  | 'warning'
+  | 'danger'
+  | 'gold'
+  | 'purple'
+  | 'radiant';
 
 export interface StatusBadgeProps {
   children: ReactNode;

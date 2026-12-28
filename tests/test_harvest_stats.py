@@ -497,6 +497,54 @@ class ResidentHarvestWatcherTests(unittest.TestCase):
         obs = watcher.observe_toast(rt, fish2_img, 21.0)
         self.assertEqual([(o.kind, o.name) for o in obs], [("fish", "小丑鱼")])
 
+    def test_generic_gain_fish_toasts_ignored_while_preserving_catches_and_other_kinds(self) -> None:
+        from maapetit.agent.harvest_vision import extract_creature_toast_rows
+
+        # Issue #1688: returning from a friend's island transfers spare-backpack items
+        # with `获得了 <fish>` toasts, which must not create duplicate assist fishing counts.
+        ignored_transfer_rows = (
+            [_FakeHit("获得了 巨骨舌鱼 x1", 0.96, (70, 398, 160, 26))],
+            [_FakeHit("获得了巨骨舌鱼×1", 0.96, (70, 398, 160, 26))],
+            [_FakeHit("獲得了 巨骨舌魚 x1", 0.96, (70, 398, 160, 26))],
+            [_FakeHit("恭喜获得 鲫鱼 x1", 0.96, (70, 398, 160, 26))],
+            [
+                _FakeHit("获得了", 0.95, (70, 398, 60, 26)),
+                _FakeHit("巨骨舌鱼 x1", 0.96, (134, 398, 100, 26)),
+            ],
+            [_FakeHit("Obtained Arapaima x1", 0.96, (70, 398, 190, 26))],
+            [_FakeHit("Received: Blue Tang x1", 0.96, (70, 398, 190, 26))],
+            [
+                _FakeHit("Received:", 0.95, (70, 398, 70, 26)),
+                _FakeHit("Blue Tang x1", 0.96, (144, 398, 120, 26)),
+            ],
+        )
+        for hits in ignored_transfer_rows:
+            obs_rows, bottom_raw, bot_obs = extract_creature_toast_rows(hits)
+            self.assertEqual(obs_rows, [], hits)
+            self.assertIsNone(bot_obs, hits)
+            self.assertTrue(bottom_raw, hits)
+
+        # Bare manual-fishing toasts, explicit catch verbs, and shore/insect gains stay intact.
+        kept_rows = (
+            ([_FakeHit("小丑鱼 x1", 0.96, (70, 398, 120, 26))], ("fish", "小丑鱼")),
+            ([_FakeHit("钓到了 巨骨舌鱼 x1", 0.96, (70, 398, 160, 26))], ("fish", "巨骨舌鱼")),
+            ([_FakeHit("Caught Arapaima x1", 0.96, (70, 398, 180, 26))], ("fish", "巨骨舌鱼")),
+            ([_FakeHit("获得了 草莓蟹 x1", 0.96, (70, 398, 160, 26))], ("shore", "草莓蟹")),
+            ([_FakeHit("获得了 独角仙 x1", 0.96, (70, 398, 160, 26))], ("insect", "独角仙")),
+        )
+        for hits, expected in kept_rows:
+            obs_rows, _, bot_obs = extract_creature_toast_rows(hits)
+            self.assertEqual([(o.kind, o.name) for o in obs_rows], [expected], hits)
+            self.assertIsNotNone(bot_obs, hits)
+
+        # A real bare fish toast stacked alongside a transfer toast still records only the catch.
+        mixed_obs, _, mixed_bot = extract_creature_toast_rows([
+            _FakeHit("获得了 巨骨舌鱼 x1", 0.95, (70, 344, 160, 26)),
+            _FakeHit("小丑鱼 x1", 0.96, (70, 398, 120, 26)),
+        ])
+        self.assertEqual([(o.kind, o.name) for o in mixed_obs], [("fish", "小丑鱼")])
+        self.assertIsNotNone(mixed_bot)
+
     def test_coop_friend_toast_ignored_by_pixels_and_ocr_while_preserving_host_stack(self) -> None:
         from maapetit.agent.fishing_vision import is_friend_catch_toast
         from maapetit.agent.harvest_vision import extract_creature_toast_rows

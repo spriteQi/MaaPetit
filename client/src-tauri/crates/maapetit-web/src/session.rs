@@ -400,6 +400,9 @@ pub(super) async fn require(
                 | "/notifications/test"
                 | "/notifications/qq/start"
                 | "/notifications/qq/poll"
+                | "/notifications/qq/botkey/start"
+                | "/notifications/qq/botkey/poll"
+                | "/notifications/qq/botkey/cancel"
         );
     if management {
         if let Err(status) = access.manage() {
@@ -835,6 +838,10 @@ mod tests {
             "/updates/proxy",
             "/notifications/test",
             "/notifications/qq/start",
+            "/notifications/qq/poll",
+            "/notifications/qq/botkey/start",
+            "/notifications/qq/botkey/poll",
+            "/notifications/qq/botkey/cancel",
             "/sessions/revoke",
         ] {
             for (ip, forwarded) in [("192.0.2.1:80", false), ("127.0.0.1:80", true)] {

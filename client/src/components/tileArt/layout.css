@@ -1,9 +1,9 @@
 .tile-art-workspace {
   display: grid;
   grid-template-columns: minmax(min(18.5rem, 50%), 24%) minmax(0, 1fr);
-  gap: 1rem;
+  gap: var(--mp-shell-gap, 10px);
   width: 100%;
-  padding: 0 var(--mp-page-gutter) 1.5rem;
+  padding: var(--mp-shell-gap, 10px) var(--mp-page-gutter) 1.5rem;
   max-width: 110rem;
   margin-inline: auto;
   flex-shrink: 0;

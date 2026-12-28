@@ -43,8 +43,8 @@ afterEach(async () => {
 
 it('uses catalog rarity for option dots when old ledgers omit rarity metadata', () => {
   const html = renderToStaticMarkup(panel({ 红月雷龙: 2, 虹鳟: 1 }));
-  expect(html).toMatch(/bg-amber-400[^>]*><\/span>【金】红月雷龙/);
-  expect(html).toMatch(/bg-purple-400[^>]*><\/span>【紫】虹鳟/);
+  expect(html).toMatch(/bg-gold[^>]*><\/span>【金】红月雷龙/);
+  expect(html).toMatch(/bg-purple[^>]*><\/span>【紫】虹鳟/);
 });
 
 it('falls back to all fish when a refreshed account no longer contains the selected species', async () => {

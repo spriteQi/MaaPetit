@@ -138,7 +138,7 @@ export function HarvestProfitCard({
               </div>
               <div className="grid grid-cols-3 gap-2">
                 {(['star1', 'star2', 'star3'] as const).map((field, idx) => (
-                  <label key={field} className="flex items-center gap-1.5 rounded-sm border border-border bg-bg-elevated px-2 py-1">
+                  <label key={field} className="flex items-center gap-1.5 rounded-sm border border-border bg-bg-elevated px-2 py-1 focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/25">
                     <span className="text-text-muted shrink-0">{idx + 1}★</span>
                     <input
                       type="number"
@@ -213,21 +213,21 @@ export function HarvestProfitCard({
                 <div className="mt-1.5 flex h-2 w-full overflow-hidden rounded-full bg-border">
                   {goldShare > 0 && (
                     <div
-                      className="h-full bg-amber-500"
+                      className="h-full bg-gold"
                       style={{ width: `${goldShare}%` }}
                       data-mp-tooltip={t('stats.harvest.profit.shareGold', { pct: goldShare })}
                     />
                   )}
                   {purpleShare > 0 && (
                     <div
-                      className="h-full bg-purple-500"
+                      className="h-full bg-purple"
                       style={{ width: `${purpleShare}%` }}
                       data-mp-tooltip={t('stats.harvest.profit.sharePurple', { pct: purpleShare })}
                     />
                   )}
                   {normalShare > 0 && (
                     <div
-                      className="h-full bg-slate-400/70"
+                      className="h-full bg-text-muted/45"
                       style={{ width: `${normalShare}%` }}
                       data-mp-tooltip={t('stats.harvest.profit.shareNormal', { pct: normalShare })}
                     />

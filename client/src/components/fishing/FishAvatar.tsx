@@ -14,15 +14,15 @@ export interface FishAvatarProps {
 }
 
 const RARITY_FRAME_CLASSES: Record<FishRarity, string> = {
-  gold: 'bg-amber-500/14 ring-1 ring-amber-400/45 dark:bg-amber-400/16 dark:ring-amber-300/35',
-  purple: 'bg-purple-500/14 ring-1 ring-purple-400/40 dark:bg-purple-400/16 dark:ring-purple-300/35',
-  normal: 'bg-sky-500/10 ring-1 ring-sky-400/25 dark:bg-sky-400/12 dark:ring-sky-300/20',
+  gold: 'bg-[var(--color-gold-bg)] ring-1 ring-[var(--color-gold-border)]',
+  purple: 'bg-[var(--color-purple-bg)] ring-1 ring-[var(--color-purple-border)]',
+  normal: 'bg-[var(--mp-accent-soft)] ring-1 ring-[var(--mp-selected-border)]',
 };
 
 const RARITY_FALLBACK_COLOR: Record<FishRarity, string> = {
-  gold: 'text-amber-600 dark:text-amber-300',
-  purple: 'text-purple-600 dark:text-purple-300',
-  normal: 'text-sky-600 dark:text-sky-300',
+  gold: 'text-[var(--color-gold-text)]',
+  purple: 'text-[var(--color-purple-text)]',
+  normal: 'text-accent',
 };
 
 /**

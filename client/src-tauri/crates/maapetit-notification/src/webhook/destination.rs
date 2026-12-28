@@ -1,6 +1,16 @@
 //! All Webhooks use the checked addresses, including locally approved ones.
 use super::{DeliveryCode, Failure};
-use std::net::{IpAddr, SocketAddr};
+use std::{
+    net::{IpAddr, SocketAddr, ToSocketAddrs},
+    sync::{Arc, LazyLock},
+    time::Duration,
+};
+use tokio::sync::Semaphore;
+
+const MAX_CONCURRENT_DNS_LOOKUPS: usize = 16;
+const DNS_LOOKUP_TIMEOUT: Duration = Duration::from_secs(5);
+static DNS_LOOKUP_SEMAPHORE: LazyLock<Arc<Semaphore>> =
+    LazyLock::new(|| Arc::new(Semaphore::new(MAX_CONCURRENT_DNS_LOOKUPS)));
 
 pub(super) async fn connection(
     url: &reqwest::Url,
@@ -13,13 +23,43 @@ pub(super) async fn connection(
     let addresses = if let Ok(ip) = name.parse::<IpAddr>() {
         vec![SocketAddr::new(ip, 0)]
     } else {
-        tokio::net::lookup_host((name, 0))
-            .await
-            .map_err(|_| invalid_destination())?
-            .collect::<Vec<_>>()
+        let owned = name.to_owned();
+        resolve_bounded(
+            &DNS_LOOKUP_SEMAPHORE,
+            DNS_LOOKUP_TIMEOUT,
+            move || (owned, 0).to_socket_addrs().map(Iterator::collect),
+        )
+        .await?
     };
     check_addresses(&addresses, private_access)?;
     Ok(direct_connection(host, &addresses))
+}
+
+/// Bound concurrent blocking DNS lookups process-wide. The permit stays held
+/// inside the spawned task until the OS lookup returns, so timed-out queries
+/// cannot accumulate unbounded blocking threads.
+async fn resolve_bounded<F>(
+    semaphore: &Arc<Semaphore>,
+    timeout: Duration,
+    lookup: F,
+) -> Result<Vec<SocketAddr>, Failure>
+where
+    F: FnOnce() -> std::io::Result<Vec<SocketAddr>> + Send + 'static,
+{
+    let deadline = tokio::time::Instant::now() + timeout;
+    let permit = tokio::time::timeout_at(deadline, Arc::clone(semaphore).acquire_owned())
+        .await
+        .map_err(|_| invalid_destination())?
+        .map_err(|_| invalid_destination())?;
+    let handle = tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        lookup()
+    });
+    tokio::time::timeout_at(deadline, handle)
+        .await
+        .map_err(|_| invalid_destination())?
+        .map_err(|_| invalid_destination())?
+        .map_err(|_| invalid_destination())
 }
 
 fn invalid_destination() -> Failure {
@@ -40,7 +80,12 @@ fn check_addresses(addresses: &[SocketAddr], private_access: bool) -> Result<(),
             continue;
         }
         let local = match ip {
-            IpAddr::V4(v4) => v4.is_loopback() || v4.is_private(),
+            IpAddr::V4(v4) => {
+                v4.is_loopback()
+                    || v4.is_private()
+                    // RFC 6598 CGNAT / Tailscale overlay space requires explicit local approval.
+                    || matches!(v4.octets(), [100, 64..=99 | 101..=127, ..])
+            }
             // The EC2 metadata endpoint is itself a ULA.
             IpAddr::V6(v6) => {
                 v6.is_loopback()
@@ -62,7 +107,7 @@ fn check_addresses(addresses: &[SocketAddr], private_access: bool) -> Result<(),
     Ok(())
 }
 
-fn direct_connection(host: &str, addresses: &[SocketAddr]) -> reqwest::ClientBuilder {
+pub(super) fn direct_connection(host: &str, addresses: &[SocketAddr]) -> reqwest::ClientBuilder {
     // Keep the URL for Host and TLS. Neither the connector nor a system proxy
     // may perform a second lookup after the address check.
     reqwest::Client::builder()
@@ -148,22 +193,78 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn private_and_metadata_urls_are_rejected_at_client_construction() {
+    async fn private_cgnat_and_metadata_urls_enforce_approval_and_hard_blocks() {
         for host in [
             "10.1.2.3",
             "172.16.0.1",
             "192.168.1.1",
-            "169.254.169.254",
-            "[fd00:ec2::254]",
+            "100.64.0.1",
+            "100.127.255.254",
+            "[::ffff:100.64.0.1]",
             "[fd00::1]",
         ] {
             let url = reqwest::Url::parse(&format!("https://{host}/")).unwrap();
-            assert!(connection(&url, false).await.is_err());
-            assert_eq!(
+            assert!(
+                matches!(
+                    connection(&url, false).await,
+                    Err((DeliveryCode::PrivateWebhookDenied, _))
+                ),
+                "expected PrivateWebhookDenied for {host}"
+            );
+            assert!(
                 connection(&url, true).await.is_ok(),
-                !matches!(host, "169.254.169.254" | "[fd00:ec2::254]")
+                "expected approval to allow {host}"
             );
         }
+        for host in [
+            "100.100.100.200",
+            "[::ffff:100.100.100.200]",
+            "169.254.169.254",
+            "168.63.129.16",
+            "[fd00:ec2::254]",
+            "[fe80::1]",
+            "0.0.0.0",
+            "[::]",
+        ] {
+            let url = reqwest::Url::parse(&format!("https://{host}/")).unwrap();
+            for approved in [false, true] {
+                assert!(
+                    matches!(
+                        connection(&url, approved).await,
+                        Err((DeliveryCode::InvalidUrl, _))
+                    ),
+                    "expected hard InvalidUrl block for {host} (approved={approved})"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn blocking_lookup_retains_permit_after_runtime_shutdown() {
+        let permits = Arc::new(Semaphore::new(1));
+        let (started, ready) = tokio::sync::oneshot::channel();
+        let (release, wait) = std::sync::mpsc::channel();
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap();
+        runtime.block_on(async {
+            let lookup = resolve_bounded(&permits, DNS_LOOKUP_TIMEOUT, move || {
+                started.send(()).unwrap();
+                wait.recv().unwrap();
+                Ok(Vec::new())
+            });
+            tokio::select! {
+                _ = lookup => panic!("blocked lookup returned early"),
+                result = ready => result.unwrap(),
+            }
+        });
+        runtime.shutdown_background();
+        assert_eq!(permits.available_permits(), 0);
+        release.send(()).unwrap();
+        let next = tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap();
+        let addresses = next.block_on(resolve_bounded(&permits, DNS_LOOKUP_TIMEOUT, || {
+            Ok(vec!["1.1.1.1:0".parse().unwrap()])
+        })).unwrap();
+        assert_eq!(addresses.len(), 1);
+        assert_eq!(permits.available_permits(), 1);
     }
 
     #[tokio::test]

@@ -99,6 +99,7 @@ it('keeps the grouped desktop and web navigation in display order', () => {
     'backup',
     'network',
     'update',
+    'benchmark',
     'debug',
     'feedback',
     'about',
@@ -113,6 +114,7 @@ it('keeps the grouped desktop and web navigation in display order', () => {
     'connect',
     'connect',
     'connect',
+    'system',
     'system',
     'system',
     'system',
@@ -153,6 +155,31 @@ it.each([false, true])(
     ).not.toContain('disabled=""');
   },
 );
+
+it('locks enabling bot switches on non-loopback LAN web sessions while allowing turn-off', () => {
+  vi.stubGlobal('window', { location: { hostname: '192.168.1.20' } });
+  try {
+    delivery.botCommands = false;
+    delivery.botControl = false;
+    const offHtml = renderToStaticMarkup(createElement(BotControlCard));
+    expect(offHtml).toContain('notification.botRemoteLocalOnlyHint');
+    expect(offHtml.match(/<button[^>]*aria-label="notification\.botCommands"[^>]*>/)?.[0]).toContain('disabled=""');
+    expect(offHtml.match(/<button[^>]*aria-label="notification\.botControl"[^>]*>/)?.[0]).toContain('disabled=""');
+
+    delivery.botCommands = true;
+    delivery.botControl = false;
+    const cmdOnlyHtml = renderToStaticMarkup(createElement(BotControlCard));
+    expect(cmdOnlyHtml.match(/<button[^>]*aria-label="notification\.botCommands"[^>]*>/)?.[0]).not.toContain('disabled=""');
+    expect(cmdOnlyHtml.match(/<button[^>]*aria-label="notification\.botControl"[^>]*>/)?.[0]).toContain('disabled=""');
+
+    delivery.botCommands = true;
+    delivery.botControl = true;
+    const bothOnHtml = renderToStaticMarkup(createElement(BotControlCard));
+    expect(bothOnHtml.match(/<button[^>]*aria-label="notification\.botControl"[^>]*>/)?.[0]).not.toContain('disabled=""');
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
 
 it.each([
   ['windows', 'petit_windows', true, false],

@@ -12,7 +12,13 @@ type Start = { state: 'connecting'; sessionId: string; code: string }
 type Reply = { state: 'connecting' | 'auth' | 'network' | 'conflict' | 'expired' | 'cancelled' }
   | { state: 'waiting'; remainingMs: number }
   | { state: 'bound'; userOpenid: string };
-type View = { state: 'idle' | 'connecting' | 'auth' | 'network' | 'conflict' | 'expired' | 'cancelled' | 'invalid' | 'busy' | 'saving' | 'saveFailed' | 'bound' }
+function requestFailure(error: unknown) {
+  const forbidden = (error as { status?: number } | null)?.status === 403
+    || (error instanceof Error && error.message.includes('failed (403)'));
+  return forbidden ? 'forbidden' as const : 'network' as const;
+}
+
+type View = { state: 'forbidden' | 'idle' | 'connecting' | 'auth' | 'network' | 'conflict' | 'expired' | 'cancelled' | 'invalid' | 'busy' | 'saving' | 'saveFailed' | 'bound' }
   | { state: 'waiting'; code: string; seconds: number };
 
 const path = '/notifications/qq/botkey/';
@@ -92,9 +98,9 @@ export function createBotKeyBinding(show: (view: View) => void) {
       if (dispose !== cleanup) return;
       request = command<Start>('qq_botkey_start', path + 'start', { credentials: input });
       task = await request;
-    } catch {
+    } catch (error) {
       request = undefined;
-      return finish({ state: 'network' });
+      return finish({ state: requestFailure(error) });
     }
     if (dispose !== cleanup) return;
     if (task?.state !== 'connecting') {
@@ -139,8 +145,8 @@ export function createBotKeyBinding(show: (view: View) => void) {
             return finish({ state: 'network' });
         }
         timer = setTimeout(poll, 1000);
-      } catch {
-        finish({ state: 'network' });
+      } catch (error) {
+        finish({ state: requestFailure(error) });
       }
     }
     await poll();

@@ -46,7 +46,7 @@ Whenever a PR touches `client/src/` frontend code, you must attach screenshots o
 
 ### Mandatory In-Game Verification
 
-Unit tests and runtime import checks confirm code structure and offline vision math, **not** live game behavior. Changes touching `agent/`, `resource/pipeline/`, `resource/image/`, `tasks/`, `options/`, or `client/src-tauri/src/hdr/` must be tested against a live Petit Planet client on Windows.
+Unit tests and runtime import checks confirm code structure and offline vision math, **not** live game behavior. Changes touching `agent/`, `resource/pipeline/`, `resource/image/`, `tasks/`, `options/`, or `client/src-tauri/crates/system/hdr/` must be tested against a live Petit Planet client on Windows.
 
 In your PR description, state clearly:
 

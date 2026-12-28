@@ -3,7 +3,7 @@
 `src/maapetit/mcp/` (`python -m maapetit.mcp`) implements a self-contained Model Context Protocol (MCP) server using only the Python 3.12 standard library. It enables a user's own AI client to inspect first-time setup status, read the user manual, and edit task queues or options in `config/mxu-MaaPetit.json`. (A deprecated shim remains at `ai/mcp_server.py` until `v0.4.0`.)
 
 > [!IMPORTANT]
-> `src/maapetit/mcp/` (`ai/mcp_server.py`) exposes **12 tools over `stdio` and zero `resources/*` or `prompts/*` endpoints**. It never starts tasks, manipulates the game window, or makes network requests.
+> `src/maapetit/mcp/` (`python -m maapetit.mcp`) exposes **12 tools over `stdio` and zero `resources/*` or `prompts/*` endpoints**. It never starts tasks, manipulates the game window, or makes network requests.
 
 ## Transport & Protocol Metadata
 

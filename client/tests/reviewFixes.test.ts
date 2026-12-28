@@ -12,6 +12,7 @@ import { StarseaMap } from '../src/components/handbook/StarseaMap';
 import { starMaps } from '../src/utils/handbookStarsea';
 import { applyTheme } from '../src/themes';
 import { InstallConfirmModal } from '../src/components/InstallConfirmModal';
+import { PhotoAlbumHeader } from '@/components/photoAlbum/PhotoAlbumHeader';
 import { useAppStore } from '../src/stores/appStore';
 import { setLanguage } from '@/i18n';
 
@@ -216,5 +217,43 @@ describe('Theme color-scheme, CSS contract & InstallConfirmModal', () => {
         justUpdatedInfo: prev.justUpdatedInfo,
       });
     }
+  });
+});
+
+describe('Cozy Tactile Islands regression contracts', () => {
+  const source = (relative: string) => readFileSync(new URL(`../${relative}`, import.meta.url), 'utf8');
+
+  it('keeps the settings pane flexible across sections', () => {
+    expect(source('src/components/SettingsPage.tsx')).toContain('frameClassName="mp-island-pane flex-1"');
+  });
+
+  it('preserves quality segment and badge contrast', () => {
+    expect(source('src/components/FishingProfitCard.tsx')).toContain('bg-text-muted/60');
+    expect(source('src/maapetit.css')).toContain('color: var(--mp-tint-text);');
+  });
+
+  it('only marks the displayed album UID as private when its digits are actually masked', () => {
+    setLanguage('zh-CN');
+    const render = (uid: string, revealUid: boolean, otherUid?: string) => {
+      const accounts = [uid, otherUid].filter((value): value is string => !!value).map((value) => ({
+        uid: value, uidDir: '', photoCount: 1, entries: [], latestTimestampMs: null, earliestTimestampMs: null,
+      }));
+      const noop = () => {};
+      return renderToStaticMarkup(createElement(PhotoAlbumHeader, {
+        source: 'game', folders: [], accounts, activeAccount: accounts[0] ?? null, revealUid,
+        totalCount: accounts.length, selectedCount: 0, visibleCount: 0, scanning: false, exporting: false,
+        displayDir: '', onSourceChange: noop, onSelectFolder: noop, onSelectAccount: noop,
+        onToggleRevealUid: noop, onPickSourceDir: noop, onRescan: noop, onExport: noop,
+      }));
+    };
+    const masked = render('123456789', false);
+    expect(masked).toContain('123***789');
+    expect(masked).toContain('UID 已脱敏');
+    expect(masked).not.toContain('123456789');
+    const revealed = render('123456789', true);
+    expect(revealed).toContain('123456789');
+    expect(revealed).not.toContain('UID 已脱敏');
+    expect(render('', false)).not.toContain('UID 已脱敏');
+    expect(render('1234', false, '123456789')).not.toContain('UID 已脱敏');
   });
 });

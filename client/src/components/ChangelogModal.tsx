@@ -137,7 +137,9 @@ export function ChangelogModal({ onClose, initialTab = 'current' }: ChangelogMod
   return (
     <ModalPortal>
       <div
-        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
+        data-mp-blocking-modal="true"
+        className="fixed inset-x-0 bottom-0 top-[var(--mp-titlebar-height,0px)] z-50 flex items-center justify-center p-4"
+        style={{ backgroundColor: 'var(--color-backdrop, rgba(15, 23, 42, 0.36))' }}
         onMouseDown={(event) => {
           if (event.target === event.currentTarget) onClose();
         }}
@@ -149,7 +151,7 @@ export function ChangelogModal({ onClose, initialTab = 'current' }: ChangelogMod
           aria-modal="true"
           aria-labelledby={titleId}
           data-testid="changelog-modal"
-          className="mxu-overlay-surface relative w-full max-w-3xl max-h-[82vh] flex flex-col overflow-hidden rounded-2xl border border-border bg-bg-secondary text-text-primary shadow-2xl"
+          className="mxu-overlay-surface relative w-full max-w-3xl max-h-[82vh] flex flex-col overflow-hidden rounded-xl border border-border bg-bg-elevated text-text-primary shadow-[var(--mp-shadow-dialog)] outline-none"
         >
           {/* 标题栏 */}
           <header className="px-5 py-4 border-b border-border flex items-center justify-between gap-3 shrink-0">

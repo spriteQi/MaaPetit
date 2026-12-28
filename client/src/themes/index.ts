@@ -86,6 +86,7 @@ export function onAccentColor(hex: string): string {
 export function readableText(color: string, mode: ModeTheme): string {
   const surfaces = [
     mode.bg.primary, mode.bg.secondary, mode.bg.tertiary,
+    mode.bg.panel ?? mode.bg.tertiary,
     mode.bg.chrome ?? mode.bg.primary,
     mode.bg.elevated ?? mode.bg.secondary,
     mode.bg.log ?? mode.bg.primary,
@@ -119,23 +120,59 @@ const registeredCustomAccentNames = new Set<AccentColor>();
 const semanticColors: Record<ThemeMode, SemanticColors> = {
   light: {
     success: '#047857',
-    warning: '#d97706',
+    successBg: '#e6f5ef',
+    successBorder: '#b6e3d1',
+    warning: '#b45309',
+    warningBg: '#fef4df',
+    warningBorder: '#f3d28f',
     error: '#dc2626',
+    errorBg: '#fdecec',
+    errorBorder: '#f6bcbc',
     dangerCta: '#dc2626',
+    blueBg: '#edf5ff',
+    blueBorder: '#c5ddfc',
+    blueText: '#1d4ed8',
     gold: '#eab308',
+    goldBg: '#fff7e0',
+    goldBorder: '#edd085',
+    goldText: '#8c5508',
     purple: '#7c3aed',
+    purpleBg: '#f4eefc',
+    purpleBorder: '#d8c2f7',
+    purpleText: '#682ec0',
     radiant: '#db2777',
-    backdrop: 'rgba(0, 0, 0, 0.36)',
+    radiantBg: '#fcebf7',
+    radiantBorder: '#f0bae0',
+    radiantText: '#9d1766',
+    backdrop: 'rgba(15, 23, 42, 0.36)',
   },
   dark: {
     success: '#6fd39e',
+    successBg: 'rgba(111, 211, 158, 0.14)',
+    successBorder: 'rgba(111, 211, 158, 0.30)',
     warning: '#f0c875',
+    warningBg: 'rgba(240, 200, 117, 0.14)',
+    warningBorder: 'rgba(240, 200, 117, 0.32)',
     error: '#f59891',
+    errorBg: 'rgba(245, 152, 145, 0.14)',
+    errorBorder: 'rgba(245, 152, 145, 0.32)',
     dangerCta: '#d13438',
+    blueBg: 'rgba(96, 165, 250, 0.16)',
+    blueBorder: 'rgba(96, 165, 250, 0.36)',
+    blueText: '#93c5fd',
     gold: '#f0c45c',
+    goldBg: 'rgba(240, 196, 92, 0.14)',
+    goldBorder: 'rgba(240, 196, 92, 0.32)',
+    goldText: '#f6d27d',
     purple: '#b197fc',
+    purpleBg: 'rgba(177, 151, 252, 0.15)',
+    purpleBorder: 'rgba(177, 151, 252, 0.34)',
+    purpleText: '#c8b4fe',
     radiant: '#f58eb2',
-    backdrop: 'rgba(0, 0, 0, 0.56)',
+    radiantBg: 'rgba(245, 142, 178, 0.16)',
+    radiantBorder: 'rgba(245, 142, 178, 0.34)',
+    radiantText: '#f9a8c9',
+    backdrop: 'rgba(0, 0, 0, 0.58)',
   },
 };
 
@@ -162,9 +199,9 @@ let currentAccent: AccentColor = 'quece';
 function applyCSSVariables(mode: ModeTheme, accent: AccentTheme, isDark: boolean): void {
   const root = document.documentElement;
 
-  // 背景色（保留旧 --color-bg-* 契约，并补充设计体系语义表面令牌）
+  // 背景色（保留旧 --color-bg-* 契约，并补充方向 B 三级浮岛语义表面令牌）
   const bgCanvas = mode.bg.primary;
-  const bgPanel = isDark ? mode.bg.secondary : mode.bg.tertiary;
+  const bgPanel = mode.bg.panel ?? (isDark ? mode.bg.secondary : mode.bg.tertiary);
   const bgChrome = mode.bg.chrome ?? bgPanel;
   const bgElevated = mode.bg.elevated ?? (isDark ? mode.bg.tertiary : mode.bg.secondary);
   const bgLog = mode.bg.log ?? bgPanel;
@@ -219,23 +256,41 @@ function applyCSSVariables(mode: ModeTheme, accent: AccentTheme, isDark: boolean
   root.style.setProperty('--color-cta-text', cta.text);
   root.style.setProperty('--color-cta-hover-text', cta.hoverText);
 
-  // 语义色与稀有度徽章令牌
+  // 语义色与稀有度徽章令牌（背景/边框/可读文本均由主题单一源头提供）
   const semantic = semanticColors[isDark ? 'dark' : 'light'];
   root.style.setProperty('--color-success', semantic.success);
+  root.style.setProperty('--color-success-bg', semantic.successBg);
+  root.style.setProperty('--color-success-border', semantic.successBorder);
   root.style.setProperty('--color-on-success', onAccentColor(semantic.success));
   root.style.setProperty('--color-success-text', readableText(semantic.success, mode));
   root.style.setProperty('--color-info', accentColor);
   root.style.setProperty('--color-warning', semantic.warning);
+  root.style.setProperty('--color-warning-bg', semantic.warningBg);
+  root.style.setProperty('--color-warning-border', semantic.warningBorder);
   root.style.setProperty('--color-on-warning', onAccentColor(semantic.warning));
   root.style.setProperty('--color-warning-text', readableText(semantic.warning, mode));
   root.style.setProperty('--color-error', semantic.error);
+  root.style.setProperty('--color-error-bg', semantic.errorBg);
+  root.style.setProperty('--color-error-border', semantic.errorBorder);
   root.style.setProperty('--color-on-error', onAccentColor(semantic.error));
   root.style.setProperty('--color-error-text', readableText(semantic.error, mode));
   root.style.setProperty('--color-danger-cta', semantic.dangerCta);
   root.style.setProperty('--color-danger-cta-text', '#ffffff');
+  root.style.setProperty('--color-blue-bg', semantic.blueBg);
+  root.style.setProperty('--color-blue-border', semantic.blueBorder);
+  root.style.setProperty('--color-blue-text', semantic.blueText);
   root.style.setProperty('--color-gold', semantic.gold);
+  root.style.setProperty('--color-gold-bg', semantic.goldBg);
+  root.style.setProperty('--color-gold-border', semantic.goldBorder);
+  root.style.setProperty('--color-gold-text', semantic.goldText);
   root.style.setProperty('--color-purple', semantic.purple);
+  root.style.setProperty('--color-purple-bg', semantic.purpleBg);
+  root.style.setProperty('--color-purple-border', semantic.purpleBorder);
+  root.style.setProperty('--color-purple-text', semantic.purpleText);
   root.style.setProperty('--color-radiant', semantic.radiant);
+  root.style.setProperty('--color-radiant-bg', semantic.radiantBg);
+  root.style.setProperty('--color-radiant-border', semantic.radiantBorder);
+  root.style.setProperty('--color-radiant-text', semantic.radiantText);
   root.style.setProperty('--color-kbd-bg', bgElevated);
   root.style.setProperty('--color-kbd-border', mode.border.strong);
   root.style.setProperty('--color-kbd-text', mode.text.secondary);

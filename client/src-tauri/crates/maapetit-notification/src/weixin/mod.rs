@@ -855,6 +855,8 @@ pub struct CommandMessage {
     pub id: String,
     pub text: String,
     pub context_token: String,
+    /// Optional server-side creation timestamp in Unix milliseconds for freshness filtering.
+    pub timestamp_ms: Option<i64>,
 }
 
 pub struct CommandUpdate {
@@ -940,6 +942,34 @@ fn message_id(message: &Value) -> String {
     String::new()
 }
 
+fn message_timestamp_ms(message: &Value) -> Option<i64> {
+    for key in [
+        "create_time_ms",
+        "create_time",
+        "timestamp",
+        "send_time_ms",
+        "send_time",
+    ] {
+        let Some(value) = message.get(key) else {
+            continue;
+        };
+        let raw = value
+            .as_i64()
+            .or_else(|| value.as_u64().and_then(|v| i64::try_from(v).ok()))
+            .or_else(|| value.as_str()?.trim().parse::<i64>().ok());
+        let Some(raw) = raw else {
+            continue;
+        };
+        if raw >= 1_000_000_000_000 {
+            return Some(raw);
+        }
+        if raw >= 1_000_000_000 {
+            return raw.checked_mul(1_000);
+        }
+    }
+    None
+}
+
 fn command_messages(batch: &Value, owner: &str, bot: &str) -> Vec<CommandMessage> {
     let mut messages = Vec::new();
     if let Some(items) = batch["msgs"].as_array() {
@@ -975,14 +1005,23 @@ fn command_messages(batch: &Value, owner: &str, bot: &str) -> Vec<CommandMessage
                 continue;
             }
             let id = message_id(message);
+            let timestamp_ms = message_timestamp_ms(message);
             messages.push(CommandMessage {
                 id,
                 text: parts.join("\n"),
                 context_token: context_token.to_string(),
+                timestamp_ms,
             });
         }
     }
     messages
+}
+
+/// Snapshot the transient poll guard and persistent cursor owner under one lock.
+pub fn cursor_binding() -> Option<(String, String)> {
+    let state = STATE.lock().ok()?;
+    let active = state.active.as_ref()?;
+    Some((active.id.clone(), format!("{:02x?}", active.identity)))
 }
 
 /// 当前活动绑定的 opaque ID（仅用于变更检测，不暴露给 UI）。
@@ -1564,17 +1603,19 @@ mod tests {
 
         let fallback_fields = json!({
             "msgs": [
-                {"message_id": "", "msg_id": "m-2", "message_type": 1, "from_user_id": "owner",
+                {"message_id": "", "msg_id": "m-2", "create_time": 1_735_000_000, "message_type": 1, "from_user_id": "owner",
                  "to_user_id": "bot", "context_token": "ctx",
                  "item_list": [{"type": 1, "text_item": {"text": "/menu"}}]},
-                {"message_id": 12345, "message_type": 1, "from_user_id": "owner",
+                {"message_id": 12345, "create_time_ms": 1_735_000_000_500i64, "message_type": 1, "from_user_id": "owner",
                  "to_user_id": "bot", "context_token": "ctx",
                  "item_list": [{"type": 1, "text_item": {"text": "/menu"}}]}
             ]
         });
         let parsed = command_messages(&fallback_fields, "owner", "bot");
         assert_eq!(parsed[0].id, "m-2");
+        assert_eq!(parsed[0].timestamp_ms, Some(1_735_000_000_000));
         assert_eq!(parsed[1].id, "12345");
+        assert_eq!(parsed[1].timestamp_ms, Some(1_735_000_000_500));
     }
 
     #[test]

@@ -42,9 +42,9 @@ export interface FishingSpeciesRankingCardProps {
 const DEFAULT_VISIBLE_ROWS = 6;
 
 const RANK_BADGE_STYLE = [
-  'bg-amber-400/20 text-[#9a5508] ring-1 ring-amber-400/50 dark:bg-amber-400/20 dark:text-amber-200 dark:ring-amber-300/40',
-  'bg-slate-400/20 text-slate-700 ring-1 ring-slate-400/45 dark:bg-slate-300/18 dark:text-slate-200 dark:ring-slate-300/35',
-  'bg-orange-400/20 text-[#9a3412] ring-1 ring-orange-400/45 dark:bg-orange-400/20 dark:text-orange-200 dark:ring-orange-300/35',
+  'bg-[var(--color-gold-bg)] text-[var(--color-gold-text)] ring-1 ring-[var(--color-gold-border)]',
+  'bg-bg-panel text-text-secondary ring-1 ring-border-strong',
+  'bg-[var(--color-warning-bg)] text-warning ring-1 ring-[var(--color-warning-border)]',
 ] as const;
 
 export function FishingSpeciesRankingCard({
@@ -194,10 +194,10 @@ export function FishingSpeciesRankingCard({
 
                 const barColorClass =
                   item.rarity === 'gold'
-                    ? 'bg-gradient-to-r from-amber-400 to-amber-500'
+                    ? 'bg-gold'
                     : item.rarity === 'purple'
-                      ? 'bg-gradient-to-r from-purple-400 to-violet-500'
-                      : 'bg-gradient-to-r from-sky-400 to-accent';
+                      ? 'bg-purple'
+                      : 'bg-accent';
 
                 return (
                   <div

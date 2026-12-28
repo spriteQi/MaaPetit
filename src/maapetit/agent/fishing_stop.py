@@ -97,11 +97,16 @@ def parse_fishing_stop_policy(
 class _ReachedLimit(str):
     """Keep the existing local label while preserving the policy decision for settlement."""
 
-    code: Literal["catch_limit", "time_limit"]
+    code: Literal["catch_limit", "time_limit", "no_catch"]
     value: int
 
-    def __new__(cls, code: Literal["catch_limit", "time_limit"], value: int) -> _ReachedLimit:
-        label = f"已钓够 {value} 条" if code == "catch_limit" else _duration_label(value)
+    def __new__(cls, code: Literal["catch_limit", "time_limit", "no_catch"], value: int) -> _ReachedLimit:
+        if code == "catch_limit":
+            label = f"已钓够 {value} 条"
+        elif code == "time_limit":
+            label = _duration_label(value)
+        else:
+            label = _no_catch_label(value)
         instance = super().__new__(cls, label)
         instance.code = code
         instance.value = value
@@ -110,6 +115,10 @@ class _ReachedLimit(str):
 
 def _duration_label(minutes: int) -> str:
     return f"已达到 {minutes} 分钟"
+
+
+def _no_catch_label(minutes: int) -> str:
+    return f"连续 {minutes} 分钟未有鱼获"
 
 
 def settled_reason(status: str, reason: str) -> dict[str, object]:
@@ -174,7 +183,9 @@ class FishingStopController:
             self._no_catch_since = float(self._now_fn())
 
     def no_catch_reason_label(self) -> str:
-        return f"连续 {self.policy.no_catch_stop_minutes} 分钟未有鱼获"
+        if self.policy.no_catch_stop_minutes > 0:
+            return _ReachedLimit("no_catch", self.policy.no_catch_stop_minutes)
+        return _no_catch_label(self.policy.no_catch_stop_minutes)
 
     def timed_stop(self, *, now: float | None = None) -> Literal["duration_reached", "no_catch_reached"] | None:
         if self._started_at is None:
